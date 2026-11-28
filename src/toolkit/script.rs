@@ -62,6 +62,63 @@ impl Tool for RunScript {
     }
 }
 
+pub struct RunPython;
+
+impl Tool for RunPython {
+    fn name(&self) -> &'static str {
+        "run_python"
+    }
+
+    fn spec(&self) -> ToolSpec {
+        ToolSpec::new(
+            "run_python",
+            "Executa um trecho de código Python 3 sem criar arquivo: o código vai direto no argumento 'code' e roda com a pasta do projeto como diretório atual. O usuário vê o código inteiro e confirma antes de executar. Devolve o código de saída e a saída real (stdout e stderr); o tempo máximo é de 60 s. Use print() para mostrar o resultado. Use para contas e conversões em vez de calcular de cabeça; números binários se escrevem 0b1010. Chamada exata, com estes nomes: {\"code\": \"print(bin(0b1111 - 0b1010))\"}.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "code": {"type": "string", "description": "Código Python 3 a executar"}
+                },
+                "required": ["code"]
+            }),
+        )
+    }
+
+    fn run(&self, ctx: &ToolContext, args: &Value) -> Outcome {
+        wrap(run_python(ctx.root, args, ctx.approver, RUN_TIMEOUT))
+    }
+}
+
+fn run_python(root: &Path, args: &Value, approver: &dyn Approver, limit: Duration) -> Result<Outcome, String> {
+    let code = str_arg(args, "code")?;
+    if code.trim().is_empty() {
+        return Err("'code' está vazio".into());
+    }
+    let total = code.lines().count();
+    if total > MAX_SCRIPT_LINES || code.len() as u64 > MAX_SCRIPT_BYTES {
+        return Err(format!("o código tem {total} linhas; o máximo é {MAX_SCRIPT_LINES} linhas e {MAX_SCRIPT_BYTES} bytes para o usuário conseguir revisar. Divida em partes menores"));
+    }
+    let mut lines = vec![PreviewLine::Context("$ python3 -I -c <código abaixo>".into()), PreviewLine::Context(String::new())];
+    lines.extend(code.lines().map(|l| PreviewLine::Context(visible(l))));
+    lines.push(PreviewLine::Note("o código roda com as suas permissões, sem isolamento: confira antes de aceitar.".into()));
+    if !approver.approve_run(&Preview::new("executar código Python", lines)) {
+        return Ok(Outcome::Refused("usuário recusou a execução; nada foi executado".into()));
+    }
+    execute_python(root, code, limit)
+}
+
+#[cfg(not(unix))]
+fn execute_python(_root: &Path, _code: &str, _limit: Duration) -> Result<Outcome, String> {
+    Err("run_python só funciona em macOS e Linux".into())
+}
+
+#[cfg(unix)]
+fn execute_python(root: &Path, code: &str, limit: Duration) -> Result<Outcome, String> {
+    let mut command = Command::new("python3");
+    // -I: modo isolado, sem variáveis PYTHON* nem o diretório atual no caminho de importação.
+    command.args(["-I", "-c", code]);
+    run_process(command, root, limit, |e| format!("não consegui executar python3: {e}"))
+}
+
 // Troca caracteres de controle por `\xNN`: um script não pode esconder texto na prévia com `\r`
 // ou sequências de escape do terminal.
 pub(super) fn visible(line: &str) -> String {
@@ -512,6 +569,28 @@ mod tests {
         let Outcome::Done(text) = run(&root, json!({"path": "b.sh"}), &yes(), RUN_TIMEOUT) else { panic!() };
         assert!(text.len() < MAX_OUTPUT_BYTES + 200, "{}", text.len());
         assert!(text.contains("[saída cortada:"), "{}", &text[text.len() - 80..]);
+    }
+
+    #[test]
+    fn run_python_runs_the_code_in_the_project_folder_and_shows_it_first() {
+        let root = project("py");
+        let approver = yes();
+        let args = json!({"code": "import os\nprint(os.getcwd())\nprint(2 + 2)"});
+        let out = wrap(run_python(&root, &args, &approver, RUN_TIMEOUT));
+        assert_eq!(out, Outcome::Done(format!("código de saída: 0\n{}\n4", root.display())));
+        let preview = approver.0.borrow().clone().expect("o usuário viu uma prévia");
+        assert!(preview.lines.contains(&PreviewLine::Context("print(2 + 2)".into())));
+    }
+
+    #[test]
+    fn run_python_refused_runs_nothing_and_long_code_is_rejected() {
+        let root = project("pyno");
+        let out = wrap(run_python(&root, &json!({"code": "open('rodou','w')"}), &No, RUN_TIMEOUT));
+        assert!(matches!(out, Outcome::Refused(_)), "{out:?}");
+        assert!(!root.join("rodou").exists());
+        let long = "x = 1\n".repeat(MAX_SCRIPT_LINES + 1);
+        assert!(matches!(wrap(run_python(&root, &json!({"code": long}), &yes(), RUN_TIMEOUT)), Outcome::Error(_)));
+        assert!(matches!(wrap(run_python(&root, &json!({"code": "  "}), &yes(), RUN_TIMEOUT)), Outcome::Error(_)));
     }
 
     #[test]
