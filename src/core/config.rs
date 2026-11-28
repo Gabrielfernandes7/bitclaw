@@ -71,7 +71,7 @@ impl Default for LimitsConfig {
         Self {
             max_steps: MAX_STEPS,
             max_consecutive_failures: MAX_CONSECUTIVE_FAILURES,
-            reserve_output_tokens: 1024,
+            reserve_output_tokens: 2048,
             phased: false,
             max_tool_output: 0,
             verify: false,
@@ -164,8 +164,9 @@ name = "m"
         let cfg = AgentConfig::from_toml(BUNDLED).expect("agents/bitclaw.toml deve ser válido");
         assert_eq!(cfg.name, "BitClaw");
         assert_eq!(cfg.model.name, "nemotron-3-nano:4b-mlx");
-        assert_eq!(cfg.tools.len(), 10);
+        assert_eq!(cfg.tools.len(), 11);
         assert!(cfg.tools.iter().any(|t| t == "run_script"), "o agente padrão executa scripts, com confirmação");
+        assert!(cfg.tools.iter().any(|t| t == "run_python"), "o agente padrão roda trechos de Python, com confirmação");
         assert!(cfg.tools.iter().any(|t| t == "run_command"), "o agente padrão roda programas conhecidos");
     }
 

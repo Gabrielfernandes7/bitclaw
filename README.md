@@ -90,7 +90,7 @@ temperature = 0.1
 [limits]              # opcional
 max_steps = 8
 max_consecutive_failures = 2
-reserve_output_tokens = 1024
+reserve_output_tokens = 2048
 ```
 
 Campos desconhecidos, ferramentas inexistentes ou repetidas e valores incoerentes (ex.: `context_window` menor que `reserve_output_tokens`) são erros com mensagem clara. `--model` e `--url` sobrescrevem o arquivo.
@@ -219,6 +219,7 @@ troque o nome da função soma por adiciona em calc.py
 - `create_dir`: cria uma pasta nova e vazia, com as pastas pais que faltarem. Recusa pasta existente e pede confirmação.
 - `delete_file`: remove um arquivo, pede confirmação e salva um backup em `.bitclaw/backup/`. Não remove diretórios.
 - `run_script`: executa um script que já existe no projeto. Aplica `chmod u+x`, roda com a pasta do projeto como diretório atual e devolve o código de saída e a saída real (stdout e stderr). O fluxo é `create_file` e depois `run_script`: por exemplo, pedir "as especificações do hardware" faz o agente criar um `info.sh`, mostrar o script inteiro para você aprovar e só então executá-lo. Veja os limites em [Segurança](#segurança).
+- `run_python`: executa um trecho de Python 3 passado em `code`, sem criar arquivo (`python3 -I -c`). Mostra o código inteiro e pede confirmação sempre, nem `--yes` concede; mesmo limite de 120 linhas, ambiente reduzido, prazo de 60 s e saída de 6 KB do `run_script`. Roda com as suas permissões, sem isolamento.
 - `run_command`: roda um programa conhecido, **sem shell**: `program` é só o nome e `args` é a lista (`;`, `&&`, `|`, `>` e `$()` não têm efeito). Três classes. **Leitura** (`ls`, `pwd`, `wc`, `head`, `tail`, `cat`, `git status|diff|log|show|blame|rev-parse|ls-files`) roda direto, com os caminhos presos ao projeto, e também vale no modo Plan. **Alteração** (`git add|commit`, `cargo check|test|build|clippy`) mostra o comando e pede confirmação, e nem `--yes` a concede (`cargo test` roda código do projeto). **Qualquer outro** (`rm`, `sudo`, `curl`, `git push`...) é recusado, e a mensagem manda criar um script e usar `run_script`. Opções que escrevem arquivo ou rodam outro programa (`--output`, `--ext-diff`, `--config`...) e `git -c` são recusadas. Programas interativos não funcionam. Mesmo ambiente reduzido, prazo de 60 s e limite de 6 KB do `run_script`.
 
 Ao fim de cada tarefa, o programa lista as ações executadas: `✓` (feita), `✗` (erro) ou `⊘` (recusada pelo usuário). As ações aparecem antes do texto do modelo. Se nenhuma alteração foi aplicada, ele avisa, mesmo que o modelo tenha dito o contrário. Se o texto final afirma que algo foi removido sem que nenhum arquivo tenha sido removido, o aviso também aparece.

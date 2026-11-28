@@ -48,4 +48,4 @@ max_steps = 8
 # Falhas seguidas da mesma ferramenta que encerram o turno.
 max_consecutive_failures = 2
 # Tokens reservados para a resposta, fora do orçamento do histórico.
-reserve_output_tokens = 1024
+reserve_output_tokens = 2048
