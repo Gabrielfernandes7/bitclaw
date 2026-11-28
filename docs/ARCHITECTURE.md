@@ -238,7 +238,9 @@ Pontos de atenção:
 
 ## 7. Plano de execução
 
-Cada passo é um commit pequeno, com `cargo test` verde e comportamento inalterado para o usuário.
+Cada passo foi um commit pequeno, com `cargo test` verde e comportamento inalterado para o usuário.
+
+**Estado: concluído.** Os sete passos estão no código: as camadas em `src/core`, `src/toolkit`, `src/adapters` e `src/app`; a fronteira verificada em `tests/architecture.rs`; o segundo agente em `examples/legalclaw.rs`; e o adaptador do OpenRouter em `src/adapters/openrouter/`.
 
 | # | Passo | Resultado |
 |---|---|---|
@@ -252,4 +254,4 @@ Cada passo é um commit pequeno, com `cargo test` verde e comportamento inaltera
 
 ## 8. O que não muda
 
-TUI completa, modo simples, `/model`, `/context`, `/temp`, `/status`, `/init`, as sete ferramentas (incluindo `run_script` com aprovação sempre), skills, backup em `.bitclaw/backup`, sandbox de caminhos, gerenciador de contexto, `agents/bitclaw.toml` e `scripts/eval.sh`. Os 222 testes atuais são a rede de segurança: nenhum passo é aceito com teste quebrado.
+TUI completa, modo simples, `/model`, `/context`, `/temp`, `/status`, `/init`, as sete ferramentas (incluindo `run_script` com aprovação sempre), skills, backup em `.bitclaw/backup`, sandbox de caminhos, gerenciador de contexto, `agents/bitclaw.toml` e `scripts/eval.sh`. Os testes automatizados são a rede de segurança: nenhum passo é aceito com teste quebrado.
