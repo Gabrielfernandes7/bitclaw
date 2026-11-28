@@ -21,7 +21,6 @@ pub(super) const LOOP_TAIL_REPEATS: usize = 3;
 const LOOP_CHECK_EVERY: usize = 200;
 
 // O modelo está repetindo o mesmo trecho sem parar? Olha linhas iguais e blocos que se repetem no fim.
-//
 // As repetições não precisam ser seguidas: no laço real que medimos, o modelo chega à resposta,
 // duvida e recomeça a conta, repetindo as mesmas linhas espalhadas pelo texto (a maior repetição
 // seguida era de 1 linha). Exigir linhas consecutivas deixaria esse laço passar.
