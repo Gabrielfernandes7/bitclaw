@@ -2,6 +2,8 @@
 
 use image::DynamicImage;
 use ratatui::layout::Size;
+use ratatui::style::{Color, Style};
+use ratatui::text::{Line, Span};
 use ratatui_image::picker::{Picker, ProtocolType};
 use ratatui_image::protocol::Protocol;
 use ratatui_image::Resize;
@@ -277,6 +279,69 @@ fn frame_map(mood: Mood, ms: u128) -> Vec<Vec<char>> {
     m
 }
 
+// Terminal.app: cada pixel é um bloco de fundo `#FFCC00`, com a largura que `CellStyle` define.
+// Sem meios-blocos, a fonte não deixa frestas entre as linhas. Altura: `CELL_ROWS` linhas.
+pub const CELL_ROWS: u16 = 6;
+const CELL_YELLOW: Color = Color::Rgb(255, 204, 0);
+
+// TEMPORÁRIO, para comparar tamanhos no Terminal.app. Escolha por `BITCLAW_MASCOTE`:
+// `2x6` (2 colunas por pixel), `1x6` (1), `1.5x6` (alternando 1 e 2) e `half` (meios-blocos 10×3, padrão).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CellStyle {
+    Wide,
+    Narrow,
+    Mixed,
+    Half,
+}
+
+impl CellStyle {
+    pub fn current() -> Self {
+        static STYLE: OnceLock<CellStyle> = OnceLock::new();
+        *STYLE.get_or_init(|| match std::env::var("BITCLAW_MASCOTE").as_deref() {
+            Ok("2x6") => CellStyle::Wide,
+            Ok("1x6") => CellStyle::Narrow,
+            Ok("1.5x6") => CellStyle::Mixed,
+            _ => CellStyle::Half,
+        })
+    }
+
+    pub fn uses_cells(self) -> bool {
+        self != CellStyle::Half
+    }
+
+    // Colunas de terminal de cada uma das 10 colunas da grade.
+    fn columns(self) -> [usize; 10] {
+        match self {
+            CellStyle::Wide => [2; 10],
+            CellStyle::Narrow | CellStyle::Half => [1; 10],
+            CellStyle::Mixed => [1, 2, 1, 2, 1, 2, 1, 2, 1, 2],
+        }
+    }
+}
+
+// Largura do mascote em blocos de fundo, em colunas do terminal.
+pub fn cell_width() -> u16 {
+    CellStyle::current().columns().iter().sum::<usize>() as u16
+}
+
+pub fn frame_cells(mood: Mood, ms: u128) -> Vec<Line<'static>> {
+    let widths = CellStyle::current().columns();
+    frame_map(mood, ms)
+        .iter()
+        .map(|row| {
+            let spans: Vec<Span<'static>> = row
+                .iter()
+                .enumerate()
+                .map(|(c, cell)| {
+                    let on = matches!(cell, 'Y' | 'T' | 'S');
+                    Span::styled(" ".repeat(widths[c]), Style::default().bg(if on { CELL_YELLOW } else { Color::Reset }))
+                })
+                .collect();
+            Line::from(spans)
+        })
+        .collect()
+}
+
 // Converte uma matriz 10×6 em SVG com retângulos de cor `#FFCC00` na mesma geometria do SVG original.
 pub fn map_to_svg(map: &[Vec<char>]) -> String {
     let mut svg = format!(
@@ -351,20 +416,22 @@ impl Graphics {
     ///
     /// Ordem de prioridade e compatibilidade:
     /// 1. iTerm2 (alvo principal no macOS): usa o iTerm2 Inline Images Protocol (`ProtocolType::Iterm2`).
-    /// 2. Terminal.app: NÃO suporta imagens. Retorna `None` imediatamente (fallback textual gracioso).
+    /// 2. Terminal.app e VS Code: sem protocolo de imagem. Usam meios-blocos coloridos (`Halfblocks`):
+    ///    cada célula pinta o pixel de cima como cor de frente e o de baixo como cor de fundo, e o fundo
+    ///    preenche a célula inteira, sem depender do desenho do glifo da fonte.
     /// 3. Outros terminais com suporte comprovado (WezTerm, Ghostty, Kitty): seleciona o protocolo adequado.
-    /// 4. Qualquer outro terminal (VS Code inclusive): `None`, e o mascote sai em meios-blocos.
+    /// 4. Qualquer outro terminal: `None`, e o mascote sai em caracteres.
     pub fn detect() -> Option<Self> {
         if let Ok(prog) = std::env::var("TERM_PROGRAM") {
-            // Terminal.app do macOS: nunca suporta imagens de terminal.
-            // Retorna None imediatamente, sem sequências de escape nem delay.
+            // Terminal.app: sem imagem e sem meios-blocos (ver `cells_supported`). Desenha com blocos de fundo.
             if prog == "Apple_Terminal" {
                 return None;
             }
-            // VS Code (xterm.js) não desenha estes protocolos por padrão, e herda variáveis do
-            // terminal que o abriu (ITERM_SESSION_ID, KITTY_WINDOW_ID). Fica nos meios-blocos.
+            // VS Code: meios-blocos coloridos, na mesma largura e altura do mascote.
             if prog == "vscode" {
-                return None;
+                let mut picker = Picker::halfblocks();
+                picker.set_protocol_type(ProtocolType::Halfblocks);
+                return Some(Self { picker });
             }
             if prog.contains("iTerm") {
                 let mut opts = ratatui_image::picker::cap_parser::QueryStdioOptions::default();
@@ -402,11 +469,23 @@ impl Graphics {
             return Some(Self { picker });
         }
 
+        // Sem protocolo de imagem mas com cor de 24 bits: meios-blocos coloridos, o mesmo mascote.
+        if std::env::var("COLORTERM").is_ok_and(|c| c == "truecolor" || c == "24bit") {
+            let mut picker = Picker::halfblocks();
+            picker.set_protocol_type(ProtocolType::Halfblocks);
+            return Some(Self { picker });
+        }
+
         None
     }
 
     pub fn is_supported() -> bool {
         Self::detect().is_some()
+    }
+
+    /// Terminal.app: o mascote é desenhado com blocos de fundo colorido, em `CELL_WIDTH` × `CELL_ROWS`.
+    pub fn cells_supported() -> bool {
+        std::env::var("TERM_PROGRAM").is_ok_and(|p| p == "Apple_Terminal")
     }
 
     #[cfg(test)]
@@ -422,6 +501,16 @@ impl Graphics {
     }
 
     pub fn new_protocol(&self, image: DynamicImage, size: Size) -> Result<Protocol, String> {
+        // Meios-blocos: cada célula mostra dois pixels. Reduz com o vizinho mais próximo para um pixel
+        // por quadrado da grade; o filtro suave do encoder misturaria as cores vizinhas e borraria o desenho.
+        if self.picker.protocol_type() == ProtocolType::Halfblocks {
+            let image = image.resize_exact(u32::from(size.width), u32::from(size.height) * 2, image::imageops::FilterType::Nearest);
+            // Fonte 1x2: um pixel por meia célula, então o encoder não precisa reamostrar (o que borraria).
+            #[allow(deprecated)]
+            let mut exact = Picker::from_fontsize(ratatui_image::FontSize::new(1, 2));
+            exact.set_protocol_type(ProtocolType::Halfblocks);
+            return exact.new_protocol(image, size, Resize::Fit(None)).map_err(|e| e.to_string());
+        }
         self.picker.new_protocol(image, size, Resize::Fit(None)).map_err(|e| e.to_string())
     }
 }
@@ -632,19 +721,21 @@ mod tests {
     }
 
     #[test]
-    fn graphics_detection_respects_apple_terminal() {
-        // Se TERM_PROGRAM for Apple_Terminal, detect() precisa retornar None (fallback textual).
-        // Testamos isso verificando se uma variável de ambiente Apple_Terminal é tratada.
+    fn graphics_detection_uses_coloured_halfblocks_on_vscode_and_cells_on_apple_terminal() {
+        // Terminal.app não tem protocolo de imagem nem meios-blocos sem frestas: sem Graphics, mascote em células.
         unsafe {
             std::env::set_var("TERM_PROGRAM", "Apple_Terminal");
         }
-        assert!(Graphics::detect().is_none(), "Apple_Terminal não deve ativar protocolo gráfico");
-        // VS Code herda ITERM_SESSION_ID de quem o abriu, mas não desenha imagens: meios-blocos.
+        assert!(Graphics::detect().is_none(), "Apple_Terminal não usa Graphics");
+        assert!(Graphics::cells_supported());
+        // VS Code: meios-blocos coloridos.
+        // VS Code herda ITERM_SESSION_ID de quem o abriu, mas o TERM_PROGRAM vence: meios-blocos.
         unsafe {
             std::env::set_var("TERM_PROGRAM", "vscode");
             std::env::set_var("ITERM_SESSION_ID", "w0t0p0");
         }
-        assert!(Graphics::detect().is_none(), "vscode deve usar o fallback em meios-blocos");
+        let vscode = Graphics::detect().expect("vscode usa meios-blocos coloridos");
+        assert_eq!(vscode.protocol_type(), ProtocolType::Halfblocks);
         unsafe {
             std::env::remove_var("ITERM_SESSION_ID");
             std::env::remove_var("TERM_PROGRAM");

@@ -88,15 +88,21 @@ pub(in crate::app::tui) fn mascot_for(play: Option<(Instant, Mood)>) -> Mascot {
     }
 }
 
+// Tamanho (colunas, linhas) do mascote: 10×3 com imagem ou meios-blocos; no Terminal.app, blocos de fundo de `cell_width()` × 6.
+pub(in crate::app::tui) fn mascot_size(settings: &Settings) -> (u16, u16) {
+    if settings.cells { (brand::cell_width(), brand::CELL_ROWS) } else { (brand::WIDTH, MASCOT_ROWS) }
+}
+
 // Onde o mascote fica dentro da área fixa. Em janelas estreitas ele some e só sobra o status.
-pub(in crate::app::tui) fn mascot_rect(area: Rect) -> Option<Rect> {
-    (area.width >= brand::WIDTH + 2 + 12 && area.height >= MASCOT_ROWS)
-        .then(|| Rect::new(area.x, area.y, brand::WIDTH, MASCOT_ROWS))
+pub(in crate::app::tui) fn mascot_rect(area: Rect, (w, h): (u16, u16)) -> Option<Rect> {
+    (area.width >= w + 2 + 12 && area.height >= h).then(|| Rect::new(area.x, area.y, w, h))
 }
 
 // Linhas da abertura (a folga e o mascote com o nome, o projeto e o modelo ao lado). São as primeiras
 // linhas da conversa: durante a saudação o mascote anima ali mesmo, e depois elas rolam como o resto.
-pub(in crate::app::tui) const BANNER_ROWS: usize = (TOP_GAP + MASCOT_ROWS) as usize;
+pub(in crate::app::tui) fn banner_rows(settings: &Settings) -> usize {
+    (TOP_GAP + mascot_size(settings).1) as usize
+}
 
 // Altura da parte fixa embaixo: réguas e editor, menu, rodapé, a linha do passo e o que o modelo gera.
 pub(in crate::app::tui) fn viewport_height(editor_rows: usize, menu_rows: usize, summary_rows: usize, extra_rows: usize) -> u16 {
@@ -123,16 +129,27 @@ fn header_lines(settings: &Settings, stats: &SessionStats) -> Vec<Line<'static>>
     lines
 }
 
-// A abertura: `BANNER_ROWS` linhas, com o mascote à esquerda do texto. Em janela estreita o mascote some.
+// A abertura: `banner_rows` linhas, com o mascote à esquerda do texto. Em janela estreita o mascote some.
 // O segundo valor diz se o mascote foi desenhado.
 pub(in crate::app::tui) fn banner_lines(settings: &Settings, stats: &SessionStats, mascot: Mascot, width: u16) -> (Vec<Line<'static>>, bool) {
     let mut lines = vec![Line::default(); TOP_GAP as usize];
     let head = header_lines(settings, stats);
-    let with_mascot = mascot_rect(Rect::new(0, 0, width, MASCOT_ROWS)).is_some();
+    let (mw, mh) = mascot_size(settings);
+    let with_mascot = mascot_rect(Rect::new(0, 0, width, mh), (mw, mh)).is_some();
     if with_mascot {
-        if settings.graphics {
-            let pad = " ".repeat(brand::WIDTH as usize);
-            for i in 0..MASCOT_ROWS as usize {
+        if settings.cells {
+            // Terminal.app: as linhas já vêm com o fundo colorido de cada pixel.
+            for (i, art) in brand::frame_cells(mascot.mood, mascot.ms).into_iter().enumerate().take(mh as usize) {
+                let mut spans = art.spans;
+                spans.push(Span::raw("  "));
+                if let Some(h) = head.get(i) {
+                    spans.extend(h.spans.iter().cloned());
+                }
+                lines.push(Line::from(spans));
+            }
+        } else if settings.graphics {
+            let pad = " ".repeat(mw as usize);
+            for i in 0..mh as usize {
                 let mut spans = vec![Span::raw(pad.clone()), Span::raw("  ")];
                 if let Some(h) = head.get(i) {
                     spans.extend(h.spans.iter().cloned());
@@ -140,7 +157,7 @@ pub(in crate::app::tui) fn banner_lines(settings: &Settings, stats: &SessionStat
                 lines.push(Line::from(spans));
             }
         } else {
-            for (i, art) in brand::frame(mascot.mood, mascot.ms).into_iter().enumerate().take(MASCOT_ROWS as usize) {
+            for (i, art) in brand::frame(mascot.mood, mascot.ms).into_iter().enumerate().take(mh as usize) {
                 let mut spans = vec![Span::styled(art, fg(YELLOW)), Span::raw("  ")];
                 if let Some(h) = head.get(i) {
                     spans.extend(h.spans.iter().cloned());
@@ -149,9 +166,9 @@ pub(in crate::app::tui) fn banner_lines(settings: &Settings, stats: &SessionStat
             }
         }
     } else {
-        lines.extend(head.into_iter().take(MASCOT_ROWS as usize));
+        lines.extend(head.into_iter().take(mh as usize));
     }
-    lines.resize(BANNER_ROWS, Line::default());
+    lines.resize(banner_rows(settings), Line::default());
     (lines, with_mascot)
 }
 
@@ -219,10 +236,11 @@ fn draw_chat(f: &mut Frame, v: &View, area: Rect) {
     f.render_widget(Paragraph::new(v.transcript.visible(area.height as usize)), area);
     if let Some(proto) = v.mascot_image {
         let first = v.transcript.first_visible(area.height as usize);
-        if first <= TOP_GAP as usize && mascot_rect(area).is_some() {
+        if first <= TOP_GAP as usize && mascot_rect(area, mascot_size(v.settings)).is_some() {
             let y = area.y + TOP_GAP.saturating_sub(first as u16);
             let mascot_area = Rect::new(area.x, y, brand::WIDTH, MASCOT_ROWS);
             f.render_widget(ratatui_image::Image::new(proto), mascot_area);
+            clear_black_cells(f.buffer_mut(), mascot_area);
         }
     }
     let back = v.transcript.scroll_back.min(v.transcript.total_rows().saturating_sub(area.height as usize));
@@ -231,6 +249,35 @@ fn draw_chat(f: &mut Frame, v: &View, area: Rect) {
         let width = (text.chars().count() as u16).min(area.width);
         let at = Rect::new(area.x + area.width - width, area.y + area.height - 1, width, 1);
         f.render_widget(Paragraph::new(text).style(fg(YELLOW).add_modifier(ratatui::style::Modifier::REVERSED)), at);
+    }
+}
+
+// Meios-blocos não têm transparência: o fundo do mascote sai preto. Troca o preto pela cor padrão do
+// terminal (`Reset`), refazendo o glifo quando o preto estava na cor de frente.
+fn clear_black_cells(buf: &mut ratatui::buffer::Buffer, area: Rect) {
+    use ratatui::style::Color;
+    let black = Color::Rgb(0, 0, 0);
+    for y in area.y..area.y + area.height {
+        for x in area.x..area.x + area.width {
+            let Some(cell) = buf.cell_mut((x, y)) else { continue };
+            if !matches!(cell.symbol(), "▀" | "▄" | " ") {
+                continue;
+            }
+            let (fg, bg) = (cell.fg, cell.bg);
+            match (fg == black, bg == black) {
+                (true, true) => {
+                    cell.set_char(' ').set_fg(Color::Reset).set_bg(Color::Reset);
+                }
+                (false, true) => {
+                    cell.set_bg(Color::Reset);
+                }
+                (true, false) => {
+                    let upper = cell.symbol() == "▀";
+                    cell.set_char(if upper { '▄' } else { '▀' }).set_fg(bg).set_bg(Color::Reset);
+                }
+                _ => {}
+            }
+        }
     }
 }
 

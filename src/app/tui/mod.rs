@@ -86,6 +86,8 @@ pub struct Settings {
     pub plan: Arc<std::sync::atomic::AtomicBool>,
     pub color: bool,
     pub graphics: bool,
+    // Terminal.app: o mascote vai em blocos de fundo colorido, sem imagem nem meios-blocos.
+    pub cells: bool,
     // Captura o mouse: a roda rola a conversa e arrastar seleciona e copia. Sem ela (`--no-mouse`), o
     // terminal seleciona sozinho e a conversa rola só pelo teclado.
     pub mouse: bool,
@@ -334,7 +336,8 @@ impl App {
     fn event_loop(&mut self) -> Result<(), String> {
         // A abertura é a primeira coisa da conversa. Com espaço para o mascote, ele anima ali mesmo.
         let width = self.terminal.size().map_err(|e| e.to_string())?.width;
-        self.greeting = mascot_rect(Rect::new(0, 0, width, MASCOT_ROWS)).is_some();
+        let size = mascot_size(&self.settings);
+        self.greeting = mascot_rect(Rect::new(0, 0, width, size.1), size).is_some();
         self.print_header().map_err(|e| e.to_string())?;
         loop {
             self.animate_greeting().map_err(|e| e.to_string())?;
@@ -399,6 +402,11 @@ impl App {
             MouseEventKind::Down(MouseButton::Left) => {
                 let inside = ev.row >= chat.y && ev.row < chat.y + chat.height && ev.column >= chat.x;
                 self.transcript.selection = None;
+                // Clique no cabeçalho de um bloco de passos abre ou fecha os comandos.
+                if inside && self.transcript.toggle_at_row(self.point_at(ev.column, ev.row).row) {
+                    self.dragging = false;
+                    return;
+                }
                 self.dragging = inside;
                 if inside {
                     let p = self.point_at(ev.column, ev.row);
@@ -478,7 +486,9 @@ impl App {
     fn flush_group(&mut self) -> Result<(), String> {
         let Some(group) = self.group.take() else { return Ok(()) };
         let width = self.width().map_err(|e| e.to_string())?;
-        self.print(group.lines(width)).map_err(|e| e.to_string())
+        let (closed, open, detail) = group.parts(width);
+        self.transcript.push_fold(closed, open, detail);
+        Ok(())
     }
 
     // A saudação acabou (sozinha ou com uma tecla): o mascote para no primeiro quadro.
@@ -656,6 +666,7 @@ mod tests {
             plan: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             color: false,
             graphics: false,
+            cells: false,
             mouse: true,
             root: std::env::temp_dir(),
         }
@@ -1114,9 +1125,10 @@ mod tests {
 
     #[test]
     fn the_mascot_hides_in_narrow_windows() {
-        let rect = mascot_rect(Rect::new(0, 7, 80, MASCOT_ROWS)).unwrap();
+        let size = (brand::WIDTH, MASCOT_ROWS);
+        let rect = mascot_rect(Rect::new(0, 7, 80, MASCOT_ROWS), size).unwrap();
         assert_eq!((rect.width, rect.height), (brand::WIDTH, MASCOT_ROWS));
-        assert_eq!(mascot_rect(Rect::new(0, 0, 20, MASCOT_ROWS)), None);
+        assert_eq!(mascot_rect(Rect::new(0, 0, 20, MASCOT_ROWS), size), None);
     }
 
     #[test]
@@ -1222,7 +1234,7 @@ mod tests {
         settings.info = vec!["Projeto (p) /p".into()];
         let (lines, drawn) = banner_lines(&settings, &SessionStats::new(), mascot_for(None), 80);
         assert!(drawn);
-        assert_eq!(lines.len(), BANNER_ROWS);
+        assert_eq!(lines.len(), banner_rows(&settings));
         for i in 0..MASCOT_ROWS as usize {
             let row = &lines[TOP_GAP as usize + i];
             assert_eq!(row.spans[0].content, "          ", "10 espaços reservados para a imagem do mascote");
@@ -1230,6 +1242,32 @@ mod tests {
         }
         let full = lines[TOP_GAP as usize].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
         assert!(full.contains("BitClaw"));
+    }
+
+    #[test]
+    fn terminal_app_mascot_is_a_block_grid_with_yellow_backgrounds() {
+        let mut settings = settings(false);
+        settings.cells = true;
+        settings.info = vec!["Projeto (p) /p".into()];
+        let (lines, drawn) = banner_lines(&settings, &SessionStats::new(), mascot_for(None), 80);
+        assert!(drawn);
+        assert_eq!(lines.len(), banner_rows(&settings));
+        let (mw, _) = mascot_size(&settings);
+        for i in 0..6 {
+            let row = &lines[TOP_GAP as usize + i];
+            // 10 pixels, cada um com a largura do estilo escolhido, depois a margem de 2 colunas.
+            let pixels = &row.spans[..10];
+            assert!(pixels.iter().all(|s| s.content.chars().all(|c| c == ' ')), "linha {i}");
+            assert_eq!(pixels.iter().map(|s| s.content.chars().count()).sum::<usize>(), usize::from(mw), "linha {i}");
+            assert_eq!(row.spans[10].content, "  ", "margem entre mascote e texto");
+        }
+        let lit: usize = lines[TOP_GAP as usize..TOP_GAP as usize + 6]
+            .iter()
+            .map(|r| r.spans[..10].iter().filter(|s| s.style.bg == Some(ratatui::style::Color::Rgb(255, 204, 0))).count())
+            .sum();
+        assert!(lit > 0, "o mascote tem pixels acesos com #FFCC00");
+        let head = lines[TOP_GAP as usize].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
+        assert!(head.contains("BitClaw"));
     }
 
     #[test]

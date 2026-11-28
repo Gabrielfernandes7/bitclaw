@@ -28,7 +28,8 @@ fn verbs(name: &str) -> Option<Verbs> {
         "create_file" => Verbs { doing: "criando" },
         "create_dir" => Verbs { doing: "criando pasta" },
         "delete_file" => Verbs { doing: "apagando" },
-        "run_script" => Verbs { doing: "executando" },
+        "run_script" | "run_python" | "run_command" => Verbs { doing: "executando" },
+        "find_files" | "grep_files" => Verbs { doing: "buscando" },
         _ => return None,
     })
 }
@@ -90,6 +91,10 @@ fn first_line(text: &str) -> String {
 fn group_header(name: &str, n: usize) -> String {
     let (verb, one, many) = match name {
         "run_script" => ("executou", "script", "scripts"),
+        "run_python" => ("executou", "trecho de Python", "trechos de Python"),
+        "run_command" => ("executou", "comando", "comandos"),
+        "find_files" => ("buscou", "nome de arquivo", "nomes de arquivo"),
+        "grep_files" => ("buscou", "texto", "textos"),
         "read_file" => ("leu", "arquivo", "arquivos"),
         "list_dir" => ("listou", "pasta", "pastas"),
         "edit_file" => ("editou", "arquivo", "arquivos"),
@@ -133,6 +138,7 @@ pub(super) fn command(name: &str, args: &Value) -> String {
             let args: Vec<String> = args.get("args").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(quote).collect()).unwrap_or_default();
             [vec![quote(&script)], args].concat().join(" ")
         }
+        "run_python" => "python3 -I -c '…'".to_string(),
         "run_command" => {
             let program = text("program").unwrap_or_default();
             let args: Vec<String> = args.get("args").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(quote).collect()).unwrap_or_default();
@@ -168,8 +174,8 @@ fn item(name: &str, args: &Value, result: &StepResult) -> Line<'static> {
     ])
 }
 
-// Chamadas seguidas da mesma ferramenta, mostradas como um bloco só: `● executou 2 scripts`, uma linha
-// por chamada e, em script, a saída embaixo. Um bloco fecha quando chega outra coisa na conversa.
+// Chamadas seguidas da mesma ferramenta, mostradas como um bloco só: `▸ Executou 2 scripts · 1 falhou`.
+// Fechado, só o cabeçalho; ao clicar, uma linha por chamada com o comando e, em script, a saída embaixo. Um bloco fecha quando chega outra coisa na conversa.
 pub(super) struct Group {
     name: String,
     items: Vec<(Value, StepResult)>,
@@ -188,17 +194,45 @@ impl Group {
         self.items.push((args, result));
     }
 
-    pub(super) fn lines(&self, width: usize) -> Vec<Line<'static>> {
-        let mut out = vec![Line::from(vec![
-            Span::raw("  "),
-            Span::styled("● ", fg(GRAY)),
-            Span::raw(capitalize(&group_header(&self.name, self.items.len()))),
-        ])];
-        for (args, result) in &self.items {
-            out.push(item(&self.name, args, result));
-            out.extend(output_lines(result, width));
+    // Quantas chamadas deram erro e quantas o usuário recusou.
+    fn failed(&self) -> usize {
+        self.items.iter().filter(|(_, r)| matches!(r, StepResult::Error(_) | StepResult::Ran { ok: false, .. })).count()
+    }
+
+    fn header_text(&self) -> String {
+        let mut text = capitalize(&group_header(&self.name, self.items.len()));
+        match self.failed() {
+            0 => {}
+            1 => text.push_str(" · 1 falhou"),
+            n => text.push_str(&format!(" · {n} falharam")),
         }
-        out
+        text
+    }
+
+    fn header(&self, mark: &str, hint: &str) -> Line<'static> {
+        let mut spans = vec![Span::raw("  "), Span::styled(format!("{mark} "), fg(GRAY)), Span::raw(self.header_text())];
+        if !hint.is_empty() {
+            spans.push(Span::styled(hint.to_string(), fg(GRAY)));
+        }
+        Line::from(spans)
+    }
+
+    // O bloco para a conversa: cabeçalho fechado, cabeçalho aberto e as linhas que o clique revela
+    // (um comando por chamada e, em script, a saída embaixo).
+    pub(super) fn parts(&self, width: usize) -> (Line<'static>, Line<'static>, Vec<Line<'static>>) {
+        let mut detail = Vec::new();
+        for (args, result) in &self.items {
+            detail.push(item(&self.name, args, result));
+            detail.extend(output_lines(result, width));
+        }
+        (self.header("▸", "  · clique ou ctrl+o para ver os comandos"), self.header("▾", ""), detail)
+    }
+
+    // O bloco aberto, tudo em linhas.
+    #[cfg(test)]
+    pub(super) fn lines(&self, width: usize) -> Vec<Line<'static>> {
+        let (_, open, detail) = self.parts(width);
+        std::iter::once(open).chain(detail).collect()
     }
 }
 
@@ -253,7 +287,7 @@ mod tests {
         g.push(json!({"path": "AGENTS.md"}), StepResult::Done);
         g.push(json!({"path": "README.md"}), StepResult::Refused(String::new()));
         let shown: Vec<String> = g.lines(80).iter().map(text).collect();
-        assert_eq!(shown, vec!["  ● Leu 2 arquivos", "    ⎿ ✓ Ran cat AGENTS.md", "    ⎿ ⊘ Ran cat README.md · recusado"]);
+        assert_eq!(shown, vec!["  ▾ Leu 2 arquivos", "    ⎿ ✓ Ran cat AGENTS.md", "    ⎿ ⊘ Ran cat README.md · recusado"]);
         let mut one = Group::new("list_dir");
         one.push(json!({"path": "docs/"}), StepResult::Done);
         assert_eq!(one.lines(80)[0].spans.last().unwrap().content, "Listou 1 pasta");
@@ -278,6 +312,10 @@ mod tests {
         let mut g = Group::new("read_file");
         g.push(json!({"path": "AGENTS.md"}), StepResult::Error("No such file".into()));
         assert_eq!(text(&g.lines(80)[1]), "    ⎿ ✗ Ran cat AGENTS.md · No such file");
+        assert_eq!(text(&g.lines(80)[0]), "  ▾ Leu 1 arquivo · 1 falhou");
+        let (closed, _, detail) = g.parts(80);
+        assert!(text(&closed).starts_with("  ▸ Leu 1 arquivo · 1 falhou"), "fechado, o cabeçalho já diz que falhou");
+        assert_eq!(detail.len(), 1);
     }
 
     #[test]
@@ -287,7 +325,7 @@ mod tests {
         let mut g = Group::new("run_script");
         g.push(args.clone(), ok.clone());
         let shown: Vec<String> = g.lines(80).iter().map(text).collect();
-        assert_eq!(shown, vec!["  ● Executou 1 script", "    ⎿ ✓ Ran ./ola.sh", "    │ Olá, mundo!", "    │ linha 2"]);
+        assert_eq!(shown, vec!["  ▾ Executou 1 script", "    ⎿ ✓ Ran ./ola.sh", "    │ Olá, mundo!", "    │ linha 2"]);
 
         let bad = StepResult::from_tool("run_script", &Outcome::Error("saiu com código 3\nantes".into()));
         let mut g = Group::new("run_script");

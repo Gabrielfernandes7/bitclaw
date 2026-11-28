@@ -241,6 +241,9 @@ impl App {
             KeyCode::Down if shift => self.transcript.scroll(-1, height),
             KeyCode::Home if ctrl => self.transcript.scroll(isize::MAX / 2, height),
             KeyCode::End if ctrl => self.transcript.to_end(),
+            KeyCode::Char('o') if ctrl => {
+                self.transcript.toggle_last();
+            }
             _ => return false,
         }
         true
@@ -333,6 +336,7 @@ impl App {
                     super::commands::visible().map(|c| note(&format!("{:<8} {}", c.name, c.desc))).collect();
                 lines.push(note("enter envia · shift+enter ou ctrl+j nova linha · esc interrompe"));
                 lines.push(note("roda do mouse, PageUp/PageDown ou shift+↑/↓ rolam a conversa · ctrl+end volta ao fim"));
+                lines.push(note("clique num passo (▸) ou ctrl+o abre e fecha os comandos que o agente executou"));
                 lines.push(note("arrastar seleciona e copia · ctrl+c com seleção copia de novo · --no-mouse devolve a seleção ao terminal"));
                 lines.push(Line::default());
                 self.print(lines)?;

@@ -43,9 +43,22 @@ impl Selection {
     }
 }
 
+// Um bloco que abre e fecha com um clique: o cabeçalho fica sempre na conversa; as linhas de detalhe só
+// entram em `lines` enquanto o bloco está aberto. `at` é o índice do cabeçalho em `lines`.
+struct Fold {
+    at: usize,
+    closed: Line<'static>,
+    open: Line<'static>,
+    detail: Vec<Line<'static>>,
+    is_open: bool,
+}
+
 #[derive(Default)]
 pub(super) struct Transcript {
     lines: Vec<Line<'static>>,
+    // De qual linha guardada cada linha quebrada veio (mesmo tamanho de `rows`).
+    row_line: Vec<usize>,
+    folds: Vec<Fold>,
     // Cache das linhas quebradas e a largura em que foram quebradas (0: precisa refazer).
     width: u16,
     rows: Vec<Line<'static>>,
@@ -61,7 +74,13 @@ impl Transcript {
         if self.width > 0 {
             let width = usize::from(self.width);
             let before = self.rows.len();
-            self.rows.extend(lines.iter().cloned().flat_map(|l| wrap_line(l, width)));
+            let base = self.lines.len();
+            for (i, line) in lines.iter().enumerate() {
+                for row in wrap_line(line.clone(), width) {
+                    self.rows.push(row);
+                    self.row_line.push(base + i);
+                }
+            }
             // Rolado para cima: quem está lendo não é arrastado pelo que chega.
             if self.scroll_back > 0 {
                 self.scroll_back += self.rows.len() - before;
@@ -74,7 +93,66 @@ impl Transcript {
             self.head_lost = true;
             self.width = 0;
             self.selection = None;
+            self.folds.retain_mut(|f| {
+                f.at = match f.at.checked_sub(extra) {
+                    Some(at) => at,
+                    None => return false,
+                };
+                true
+            });
         }
+    }
+
+    // Um bloco fechado: só o cabeçalho aparece até alguém abri-lo (clique ou ctrl+o).
+    pub(super) fn push_fold(&mut self, closed: Line<'static>, open: Line<'static>, detail: Vec<Line<'static>>) {
+        let at = self.lines.len();
+        self.push(vec![closed.clone()]);
+        self.folds.push(Fold { at, closed, open, detail, is_open: false });
+    }
+
+    // Abre ou fecha o bloco que tem o cabeçalho na linha quebrada `row`. `false` se não há bloco ali.
+    pub(super) fn toggle_at_row(&mut self, row: usize) -> bool {
+        let Some(&line) = self.row_line.get(row) else { return false };
+        match self.folds.iter().position(|f| f.at == line) {
+            Some(i) => {
+                self.toggle(i);
+                true
+            }
+            None => false,
+        }
+    }
+
+    // Abre ou fecha o último bloco da conversa.
+    pub(super) fn toggle_last(&mut self) -> bool {
+        match self.folds.len().checked_sub(1) {
+            Some(i) => {
+                self.toggle(i);
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn toggle(&mut self, i: usize) {
+        let at = self.folds[i].at;
+        let n = self.folds[i].detail.len();
+        if self.folds[i].is_open {
+            self.lines.drain(at + 1..at + 1 + n);
+            self.lines[at] = self.folds[i].closed.clone();
+            self.folds[i].is_open = false;
+            for f in &mut self.folds[i + 1..] {
+                f.at -= n;
+            }
+        } else {
+            let detail = self.folds[i].detail.clone();
+            self.lines.splice(at + 1..at + 1, detail);
+            self.lines[at] = self.folds[i].open.clone();
+            self.folds[i].is_open = true;
+            for f in &mut self.folds[i + 1..] {
+                f.at += n;
+            }
+        }
+        self.width = 0;
     }
 
     // Troca as primeiras linhas (a abertura, enquanto o mascote anima) sem mexer no resto.
@@ -99,7 +177,14 @@ impl Transcript {
         if width == self.width {
             return;
         }
-        self.rows = self.lines.iter().cloned().flat_map(|l| wrap_line(l, usize::from(width))).collect();
+        self.rows.clear();
+        self.row_line.clear();
+        for (i, line) in self.lines.iter().enumerate() {
+            for row in wrap_line(line.clone(), usize::from(width)) {
+                self.rows.push(row);
+                self.row_line.push(i);
+            }
+        }
         self.width = width;
         self.selection = None;
     }
@@ -272,5 +357,31 @@ mod tests {
         t.replace_head(vec![Line::from("cabeçalho")]);
         t.layout(40);
         assert!(t.visible(3).iter().all(|l| text(l) != "cabeçalho"), "linhas de outro conteúdo não viram cabeçalho");
+    }
+
+    #[test]
+    fn a_fold_shows_its_header_and_opens_and_closes_on_a_click() {
+        let mut t = Transcript::default();
+        t.layout(40);
+        t.push(vec![Line::from("antes")]);
+        t.push_fold(Line::from("▸ Ran 2 commands"), Line::from("▾ Ran 2 commands"), vec![Line::from("  cat a"), Line::from("  cat b")]);
+        t.push(vec![Line::from("depois")]);
+        t.push_fold(Line::from("▸ outro"), Line::from("▾ outro"), vec![Line::from("  ls")]);
+        let all = |t: &Transcript| t.visible(20).iter().map(text).collect::<Vec<_>>();
+        assert_eq!(all(&t), ["antes", "▸ Ran 2 commands", "depois", "▸ outro"]);
+        assert!(!t.toggle_at_row(0), "linha comum não abre nada");
+        assert!(t.toggle_at_row(1));
+        t.layout(40);
+        assert_eq!(all(&t), ["antes", "▾ Ran 2 commands", "  cat a", "  cat b", "depois", "▸ outro"]);
+        // O segundo bloco mudou de lugar e continua certo.
+        assert!(t.toggle_at_row(5));
+        t.layout(40);
+        assert_eq!(all(&t).last().unwrap(), "  ls");
+        assert!(t.toggle_at_row(1));
+        t.layout(40);
+        assert_eq!(all(&t), ["antes", "▸ Ran 2 commands", "depois", "▾ outro", "  ls"]);
+        assert!(t.toggle_last());
+        t.layout(40);
+        assert_eq!(all(&t).last().unwrap(), "▸ outro");
     }
 }

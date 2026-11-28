@@ -201,6 +201,7 @@ mod tests {
             plan: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             color: false,
             graphics: false,
+            cells: false,
             mouse: true,
             root: std::path::PathBuf::from("/projeto"),
         }
