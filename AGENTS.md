@@ -25,16 +25,19 @@ Subcomandos `bitclaw openrouter [status|logout]`, `bitclaw update`, `bitclaw uni
 - `agents/`
 - `assets/`
 - `docs/`
+- `examples/`
 - `scripts/`
 - `site/`
 - `skills/`
 - `src/`
+- `tests/`
 
 ## Skills
 
 - `skills/create-skill/SKILL.md`
 - `skills/create-tool/SKILL.md` (cria ferramenta como script dentro de uma skill)
 - `skills/markdown/SKILL.md`
+- `skills/disk-usage/SKILL.md`
 - `skills/small-model-optimization/SKILL.md`
 
 ## Agentes
