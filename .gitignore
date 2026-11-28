@@ -3,3 +3,4 @@ target/
 .env
 _site/
 .venv/
+.DS_Store
