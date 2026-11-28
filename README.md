@@ -226,7 +226,7 @@ Ao fim de cada tarefa, o programa lista as ações executadas: `✓` (feita), `�
 
 ## Contexto
 
-O histórico da conversa tem orçamento. Quando ele excede a janela (`context_window` = 16384 tokens no padrão, com 1024 reservados para a resposta), o programa primeiro troca resultados antigos de ferramenta por um marcador curto (os já superados por uma leitura ou edição posterior do mesmo caminho vão primeiro) e, se ainda não bastar, descarta os turnos mais antigos inteiros. Cada ajuste aparece no terminal. Com `BITCLAW_STATS=1`, cada turno mostra quantos caracteres cada ferramenta devolveu ao modelo. O prompt do sistema e o turno atual nunca são descartados. Se o próprio turno atual não couber, a tarefa é recusada com erro.
+O histórico da conversa tem orçamento. Quando ele excede a janela (`context_window` = 32768 tokens no agente padrão e 16384 sem configuração, com 2048 reservados para a resposta), o programa primeiro troca resultados antigos de ferramenta por um marcador curto (os já superados por uma leitura ou edição posterior do mesmo caminho vão primeiro) e, se ainda não bastar, descarta os turnos mais antigos inteiros. Cada ajuste aparece no terminal. Com `BITCLAW_STATS=1`, cada turno mostra quantos caracteres cada ferramenta devolveu ao modelo. O prompt do sistema e o turno atual nunca são descartados. Se o próprio turno atual não couber, a tarefa é recusada com erro.
 
 ## Avaliação com modelos reais
 
@@ -275,34 +275,21 @@ O `curl` do `install.sh` e a consulta do `bitclaw update` não usam credenciais:
 
 ## Estrutura
 
-| Arquivo | Papel |
+| Caminho | Papel |
 |---|---|
-| `src/lib.rs` | Ponto de entrada da biblioteca (o core). |
-| `src/session.rs` | `Session`: API pública para usar o agente (histórico, turnos, contexto). |
-| `src/config.rs` | Leitura e validação da configuração em TOML. |
-| `src/agent.rs` | Ciclo modelo → ferramentas → modelo, com limites de passos e de repetição. |
-| `src/tools.rs` | Trait `Tool`, registro de ferramentas e `Approver` (confirmação). |
-| `src/script.rs` | `run_script`: `chmod u+x` e execução de scripts, com prazo, saída limitada e ambiente reduzido. |
-| `src/context.rs` | Orçamento e descarte do histórico. |
-| `src/ollama.rs` | Adaptador do Ollama (implementa `ChatModel`). |
-| `src/sandbox.rs` | Validação de caminhos dentro do projeto. |
-| `src/main.rs` | Binário: lê a configuração, monta as peças e escolhe a interface. |
-| `src/tui/mod.rs` | Interface de terminal (ratatui, viewport inline): estado, laço de eventos e `run`. |
-| `src/tui/input.rs` | Teclas, painéis e comandos com `/`. |
-| `src/tui/print.rs` | Saída para a conversa: cabeçalho, avisos, prévias e relatório. |
-| `src/tui/transcript.rs` | A conversa em tela cheia: rolagem, refluxo e seleção com o mouse. |
-| `src/tui/clipboard.rs` | Cópia da seleção (`pbcopy`, `wl-copy`, `xclip` ou OSC 52). |
-| `src/tui/worker.rs` | Thread do agente e canais entre ela e a interface. |
-| `src/tui/commands.rs`, `history.rs` | Lista de comandos com `/` e histórico de entrada (↑ ↓). |
-| `src/tui/view/` | Desenho da área fixa e dos painéis `/skills`, `/model` e `/status`. |
-| `src/tui/theme.rs` | Cores e estilos. |
-| `src/tui/brand.rs` | Mascote e cabeçalho. |
-| `src/tui/markdown.rs` | Renderização leve de Markdown para as respostas. |
-| `src/tui/plain.rs` | Modo simples, sem terminal interativo. |
-| `agents/bitclaw.toml` | Configuração do agente padrão. |
+| `src/main.rs` | Binário: lê a configuração, monta a sessão e abre a interface de terminal ou o modo simples. |
+| `src/lib.rs` | Biblioteca: expõe `core`, `toolkit` e `adapters`. |
+| `src/core/` | O agente, sem rede, sem terminal e sem provedor. `agent/` (laço, detector de repetição, chamadas escritas como texto, gancho pós-turno), `tool/` (`Tool`, `Registry`, `Approver`), `session.rs`, `config.rs`, `context.rs`, `retrieve.rs` (trechos sugeridos antes do turno), `skill.rs`, `sandbox.rs`, `models.rs`, `options.rs`. |
+| `src/toolkit/` | Ferramentas prontas: `fs/` (arquivos), `script.rs` (`run_script`, `run_python`), `command.rs` (`run_command`), `claims.rs` (confere o texto final com as ações), `verify.rs` (roda `cargo check` ou `py_compile` depois de uma alteração). |
+| `src/adapters/` | Provedores de modelo: `ollama/`, `openrouter/` e a leitura de respostas em streaming. |
+| `src/app/` | O BitClaw: escolha do provedor, SOUL, `/init`, instalação de skills, atualização e desinstalação, modo simples (`plain.rs`) e interface de terminal (`tui/`, com ratatui). |
+| `agents/` | Configuração do agente: `bitclaw.toml` (padrão, embutido no binário) e `openrouter.toml`. |
+| `skills/` | Skills de exemplo, cada uma com um `SKILL.md`. |
+| `tests/architecture.rs` | Teste de fronteira: o core não cita adaptadores nem o toolkit. |
+| `examples/legalclaw.rs` | Segundo agente, construído só com a API pública do core. |
 | `scripts/eval.sh` | Avaliação com modelos reais. |
-| `docs/PROJETO.md` | Propósito, decisões e plano. |
-| `docs/MODELOS.md` | Modelos em uso e candidatos a testar, com diagnósticos. |
+| `docs/` | Projeto, arquitetura, avaliação, modelos, mascote e identidade visual. |
+| `site/` | Site do projeto (GitHub Pages). |
 
 ## Licença
 
