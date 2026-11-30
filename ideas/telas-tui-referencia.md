@@ -4,7 +4,9 @@ Cinco telas em SVG sugeridas pelo DeepSeek, guardadas para aplicar depois. Nada 
 
 ## Antes de aplicar
 
-- **O mascote destas telas não é o do projeto.** Cada SVG desenha um mascote próprio de retângulos. A arte oficial é `assets/bitclaw-crab.svg`, a fonte única (ver `AGENTS.md`). Ao implementar, usar o mascote existente e ignorar o desenho destes SVGs.
+- **O mascote destas telas é o do projeto.** Os SVGs 1, 3 e 5 desenham a grade de `assets/bitclaw-crab.svg` (10 × 6 pixels, 3 linhas de texto com meios-blocos, uma cor, olhos como buraco). A fonte única continua sendo o arquivo em `assets/`; se ele mudar, refazer o desenho aqui.
+- **Técnicas de caractere já avaliadas.** Quadrantes, braille e sextantes foram comparados em `docs/identidade/ARTE-TERMINAL.md` (seção 1): ficam pequenos demais, pontilhados ou ausentes no Menlo. Meios-blocos `▀ ▄ █` continuam sendo a escolha.
+- **Cabeçalho responsivo.** Terminal com 80 colunas ou mais: mascote (10 colunas) ao lado dos metadados, com a altura exata de 3 linhas. Menos que isso: o mascote some inteiro, nunca cortado, e o cabeçalho vira uma linha só (tela 6).
 - **Várias coisas das telas não existem no BitClaw hoje.** Conferir antes de copiar. Pelo `AGENTS.md`, já existem o modo Plan (`--plan`, `/plan`), `/undo`, `/memory`, a paleta `ctrl+k`, a prévia de diff por palavra (`ctrl+n`/`ctrl+p` entre blocos) e `run_script`/`run_command`. Parecem novos, e nenhum está no `AGENTS.md`: lista de etapas com aprovação do plano (tela 1), diff lado a lado (tela 2), saída de comando em tempo real com `ctrl+b` para segundo plano (tela 3), `/compact`, `/sandbox`, `/thinking` e `BITCLAW.md` (tela 4), sub-agentes e workers (tela 5).
 - **Os números das telas são inventados**: contagem de tokens, tempos, `142 tok/s`, `v0.4.2`, "economiza ~65%" e a lista de modelos. Usar dados reais.
 - **Regras de arte de terminal** do projeto: `docs/identidade/ARTE-TERMINAL.md` (uma cor por desenho, só caracteres de largura 1).
@@ -19,6 +21,7 @@ Cinco telas em SVG sugeridas pelo DeepSeek, guardadas para aplicar depois. Nada 
 | 3 | Execução de comando | Caixa isolada com a saída em tempo real, tempo decorrido, `Ctrl+B` para segundo plano e raciocínio do modelo recolhido. |
 | 4 | Paleta e troca de modelo | Modal central com os modelos locais e os comandos do agente. |
 | 5 | Sub-agentes e tarefas em paralelo | Painel lateral com o status de cada worker e uma síntese parcial do orquestrador. |
+| 6 | Cabeçalho em terminal estreito | Menos de 80 colunas: sem mascote, nome, projeto e modelo em linhas curtas. |
 
 Cores por modo no badge inferior: `NORMAL` cinza claro, `PLAN` azul `#38bdf8`, `EXECUTANDO` e `DIFF VIEW` amarelo `#FFCC00`, `ORCHESTRATOR` lilás `#c084fc`.
 
@@ -38,9 +41,7 @@ Mapeamento sugerido para `ratatui`: `Layout` horizontal e vertical, `Block` com 
   <text x="640" y="18" fill="#8e8e8e" font-size="12" text-anchor="middle">bitclaw — ClawBit — Plan Mode</text>
 
   <g transform="translate(18 42)" fill="#FFCC00">
-    <rect x="0" y="0" width="20" height="18" /><rect x="20" y="9" width="10" height="9" /><rect x="30" y="0" width="10" height="18" /><rect x="40" y="9" width="20" height="9" /><rect x="60" y="0" width="10" height="18" /><rect x="70" y="9" width="10" height="9" /><rect x="80" y="0" width="20" height="18" />
-    <rect x="0" y="18" width="20" height="18" /><rect x="20" y="27" width="10" height="9" /><rect x="30" y="18" width="40" height="18" /><rect x="70" y="27" width="10" height="9" /><rect x="80" y="18" width="20" height="18" />
-    <rect x="10" y="45" width="10" height="9" /><rect x="20" y="36" width="10" height="9" /><rect x="30" y="36" width="10" height="18" /><rect x="40" y="36" width="20" height="9" /><rect x="60" y="36" width="10" height="18" /><rect x="70" y="36" width="10" height="9" /><rect x="80" y="45" width="10" height="9" />
+    <rect x="0" y="0" width="10" height="9" /><rect x="10" y="0" width="10" height="9" /><rect x="30" y="0" width="10" height="9" /><rect x="60" y="0" width="10" height="9" /><rect x="80" y="0" width="10" height="9" /><rect x="90" y="0" width="10" height="9" /><rect x="0" y="9" width="10" height="9" /><rect x="10" y="9" width="10" height="9" /><rect x="20" y="9" width="10" height="9" /><rect x="30" y="9" width="10" height="9" /><rect x="40" y="9" width="10" height="9" /><rect x="50" y="9" width="10" height="9" /><rect x="60" y="9" width="10" height="9" /><rect x="70" y="9" width="10" height="9" /><rect x="80" y="9" width="10" height="9" /><rect x="90" y="9" width="10" height="9" /><rect x="0" y="18" width="10" height="9" /><rect x="10" y="18" width="10" height="9" /><rect x="30" y="18" width="10" height="9" /><rect x="40" y="18" width="10" height="9" /><rect x="50" y="18" width="10" height="9" /><rect x="60" y="18" width="10" height="9" /><rect x="80" y="18" width="10" height="9" /><rect x="90" y="18" width="10" height="9" /><rect x="0" y="27" width="10" height="9" /><rect x="10" y="27" width="10" height="9" /><rect x="20" y="27" width="10" height="9" /><rect x="30" y="27" width="10" height="9" /><rect x="40" y="27" width="10" height="9" /><rect x="50" y="27" width="10" height="9" /><rect x="60" y="27" width="10" height="9" /><rect x="70" y="27" width="10" height="9" /><rect x="80" y="27" width="10" height="9" /><rect x="90" y="27" width="10" height="9" /><rect x="20" y="36" width="10" height="9" /><rect x="30" y="36" width="10" height="9" /><rect x="40" y="36" width="10" height="9" /><rect x="50" y="36" width="10" height="9" /><rect x="60" y="36" width="10" height="9" /><rect x="70" y="36" width="10" height="9" /><rect x="10" y="45" width="10" height="9" /><rect x="30" y="45" width="10" height="9" /><rect x="60" y="45" width="10" height="9" /><rect x="80" y="45" width="10" height="9" />
   </g>
   <text x="134" y="56" fill="#FFCC00" font-size="14" font-weight="700">BitClaw <tspan fill="#38bdf8" font-size="11.5">[PLAN MODE]</tspan></text>
   <text x="134" y="74" fill="#e5e5e5" font-size="12.5">Projeto (ClawBit) <tspan fill="#7a7a7a">~/Documents/Pessoal/ClawBit</tspan></text>
@@ -172,9 +173,7 @@ Mapeamento sugerido para `ratatui`: `Layout` horizontal e vertical, `Block` com 
   <text x="640" y="18" fill="#8e8e8e" font-size="12" text-anchor="middle">bitclaw — ClawBit — Running cargo test</text>
 
   <g transform="translate(18 42)" fill="#FFCC00">
-    <rect x="0" y="0" width="20" height="18" /><rect x="20" y="9" width="10" height="9" /><rect x="30" y="0" width="10" height="18" /><rect x="40" y="9" width="20" height="9" /><rect x="60" y="0" width="10" height="18" /><rect x="70" y="9" width="10" height="9" /><rect x="80" y="0" width="20" height="18" />
-    <rect x="0" y="18" width="20" height="18" /><rect x="20" y="27" width="10" height="9" /><rect x="30" y="18" width="40" height="18" /><rect x="70" y="27" width="10" height="9" /><rect x="80" y="18" width="20" height="18" />
-    <rect x="10" y="45" width="10" height="9" /><rect x="20" y="36" width="10" height="9" /><rect x="30" y="36" width="10" height="18" /><rect x="40" y="36" width="20" height="9" /><rect x="60" y="36" width="10" height="18" /><rect x="70" y="36" width="10" height="9" /><rect x="80" y="45" width="10" height="9" />
+    <rect x="0" y="0" width="10" height="9" /><rect x="10" y="0" width="10" height="9" /><rect x="30" y="0" width="10" height="9" /><rect x="60" y="0" width="10" height="9" /><rect x="80" y="0" width="10" height="9" /><rect x="90" y="0" width="10" height="9" /><rect x="0" y="9" width="10" height="9" /><rect x="10" y="9" width="10" height="9" /><rect x="20" y="9" width="10" height="9" /><rect x="30" y="9" width="10" height="9" /><rect x="40" y="9" width="10" height="9" /><rect x="50" y="9" width="10" height="9" /><rect x="60" y="9" width="10" height="9" /><rect x="70" y="9" width="10" height="9" /><rect x="80" y="9" width="10" height="9" /><rect x="90" y="9" width="10" height="9" /><rect x="0" y="18" width="10" height="9" /><rect x="10" y="18" width="10" height="9" /><rect x="30" y="18" width="10" height="9" /><rect x="40" y="18" width="10" height="9" /><rect x="50" y="18" width="10" height="9" /><rect x="60" y="18" width="10" height="9" /><rect x="80" y="18" width="10" height="9" /><rect x="90" y="18" width="10" height="9" /><rect x="0" y="27" width="10" height="9" /><rect x="10" y="27" width="10" height="9" /><rect x="20" y="27" width="10" height="9" /><rect x="30" y="27" width="10" height="9" /><rect x="40" y="27" width="10" height="9" /><rect x="50" y="27" width="10" height="9" /><rect x="60" y="27" width="10" height="9" /><rect x="70" y="27" width="10" height="9" /><rect x="80" y="27" width="10" height="9" /><rect x="90" y="27" width="10" height="9" /><rect x="20" y="36" width="10" height="9" /><rect x="30" y="36" width="10" height="9" /><rect x="40" y="36" width="10" height="9" /><rect x="50" y="36" width="10" height="9" /><rect x="60" y="36" width="10" height="9" /><rect x="70" y="36" width="10" height="9" /><rect x="10" y="45" width="10" height="9" /><rect x="30" y="45" width="10" height="9" /><rect x="60" y="45" width="10" height="9" /><rect x="80" y="45" width="10" height="9" />
   </g>
   <text x="134" y="56" fill="#FFCC00" font-size="14" font-weight="700">BitClaw</text>
   <text x="134" y="74" fill="#e5e5e5" font-size="12.5">Projeto (ClawBit) <tspan fill="#7a7a7a">~/Documents/Pessoal/ClawBit</tspan></text>
@@ -290,9 +289,7 @@ Mapeamento sugerido para `ratatui`: `Layout` horizontal e vertical, `Block` com 
   <text x="640" y="18" fill="#8e8e8e" font-size="12" text-anchor="middle">bitclaw — ClawBit — Multi-Agent Workspace</text>
 
   <g transform="translate(18 42)" fill="#FFCC00">
-    <rect x="0" y="0" width="20" height="18" /><rect x="20" y="9" width="10" height="9" /><rect x="30" y="0" width="10" height="18" /><rect x="40" y="9" width="20" height="9" /><rect x="60" y="0" width="10" height="18" /><rect x="70" y="9" width="10" height="9" /><rect x="80" y="0" width="20" height="18" />
-    <rect x="0" y="18" width="20" height="18" /><rect x="20" y="27" width="10" height="9" /><rect x="30" y="18" width="40" height="18" /><rect x="70" y="27" width="10" height="9" /><rect x="80" y="18" width="20" height="18" />
-    <rect x="10" y="45" width="10" height="9" /><rect x="20" y="36" width="10" height="9" /><rect x="30" y="36" width="10" height="18" /><rect x="40" y="36" width="20" height="9" /><rect x="60" y="36" width="10" height="18" /><rect x="70" y="36" width="10" height="9" /><rect x="80" y="45" width="10" height="9" />
+    <rect x="0" y="0" width="10" height="9" /><rect x="10" y="0" width="10" height="9" /><rect x="30" y="0" width="10" height="9" /><rect x="60" y="0" width="10" height="9" /><rect x="80" y="0" width="10" height="9" /><rect x="90" y="0" width="10" height="9" /><rect x="0" y="9" width="10" height="9" /><rect x="10" y="9" width="10" height="9" /><rect x="20" y="9" width="10" height="9" /><rect x="30" y="9" width="10" height="9" /><rect x="40" y="9" width="10" height="9" /><rect x="50" y="9" width="10" height="9" /><rect x="60" y="9" width="10" height="9" /><rect x="70" y="9" width="10" height="9" /><rect x="80" y="9" width="10" height="9" /><rect x="90" y="9" width="10" height="9" /><rect x="0" y="18" width="10" height="9" /><rect x="10" y="18" width="10" height="9" /><rect x="30" y="18" width="10" height="9" /><rect x="40" y="18" width="10" height="9" /><rect x="50" y="18" width="10" height="9" /><rect x="60" y="18" width="10" height="9" /><rect x="80" y="18" width="10" height="9" /><rect x="90" y="18" width="10" height="9" /><rect x="0" y="27" width="10" height="9" /><rect x="10" y="27" width="10" height="9" /><rect x="20" y="27" width="10" height="9" /><rect x="30" y="27" width="10" height="9" /><rect x="40" y="27" width="10" height="9" /><rect x="50" y="27" width="10" height="9" /><rect x="60" y="27" width="10" height="9" /><rect x="70" y="27" width="10" height="9" /><rect x="80" y="27" width="10" height="9" /><rect x="90" y="27" width="10" height="9" /><rect x="20" y="36" width="10" height="9" /><rect x="30" y="36" width="10" height="9" /><rect x="40" y="36" width="10" height="9" /><rect x="50" y="36" width="10" height="9" /><rect x="60" y="36" width="10" height="9" /><rect x="70" y="36" width="10" height="9" /><rect x="10" y="45" width="10" height="9" /><rect x="30" y="45" width="10" height="9" /><rect x="60" y="45" width="10" height="9" /><rect x="80" y="45" width="10" height="9" />
   </g>
   <text x="134" y="56" fill="#FFCC00" font-size="14" font-weight="700">BitClaw <tspan fill="#c084fc" font-size="11.5">[3 WORKERS ATIVOS]</tspan></text>
   <text x="134" y="74" fill="#e5e5e5" font-size="12.5">Projeto (ClawBit) <tspan fill="#7a7a7a">~/Documents/Pessoal/ClawBit</tspan></text>
@@ -346,5 +343,40 @@ Mapeamento sugerido para `ratatui`: `Layout` horizontal e vertical, `Block` com 
   <text x="60" y="788" fill="#141414" font-size="11.5" font-weight="700" text-anchor="middle">ORCHESTRATOR</text>
   <text x="124" y="788" fill="#a3a3a3" font-size="12">nemotron-3-nano:4b-mlx · ctx <tspan fill="#4ade80">▰▰</tspan><tspan fill="#3a3a3a">▱▱▱▱▱▱</tspan> <tspan fill="#4ade80">26%</tspan> <tspan fill="#7a7a7a">(8519/32768)</tspan></text>
   <text x="1268" y="788" fill="#7a7a7a" font-size="12" text-anchor="end"><tspan fill="#b8b8b8">tab</tspan> painel lateral · <tspan fill="#b8b8b8">shift+tab</tspan> modo · <tspan fill="#b8b8b8">ctrl+k</tspan> comandos</text>
+</svg>
+```
+
+---
+
+## 6. Cabeçalho em terminal estreito (menos de 80 colunas)
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400" font-family="&#39;SF Mono&#39;, Menlo, Monaco, monospace">
+  <title>BitClaw TUI — 06. Cabeçalho estreito (sem mascote)</title>
+  <rect width="640" height="400" rx="10" fill="#181818" />
+  <rect x="0" y="0" width="640" height="28" rx="10" fill="#262626" />
+  <rect x="0" y="18" width="640" height="10" fill="#262626" />
+  <circle cx="18" cy="14" r="5.5" fill="#ff5f57" /><circle cx="36" cy="14" r="5.5" fill="#febc2e" /><circle cx="54" cy="14" r="5.5" fill="#28c840" />
+  <text x="320" y="18" fill="#8e8e8e" font-size="12" text-anchor="middle">bitclaw — 64 colunas</text>
+
+  <text x="18" y="56" fill="#FFCC00" font-size="14" font-weight="700">BitClaw</text>
+  <text x="18" y="76" fill="#e5e5e5" font-size="12.5">ClawBit <tspan fill="#7a7a7a">~/Documents/Pessoal/ClawBit</tspan></text>
+  <text x="18" y="96" fill="#8e8e8e" font-size="12">nemotron-3-nano:4b-mlx · Ollama · 4.0B</text>
+  <line x1="18" y1="110" x2="622" y2="110" stroke="#282828" />
+
+  <text x="18" y="140" fill="#FFCC00" font-size="13" font-weight="700">❯ <tspan fill="#e5e5e5" font-weight="400">qual arquivo define a constante MUTED?</tspan></text>
+  <text x="18" y="170" fill="#4ade80" font-size="12.5">✓ <tspan fill="#a3a3a3">grep_files</tspan> <tspan fill="#7a7a7a">MUTED</tspan></text>
+  <text x="18" y="200" fill="#d4d4d4" font-size="12.5">Está em src/ui/theme.rs.</text>
+
+  <line x1="0" y1="330" x2="640" y2="330" stroke="#303030" />
+  <rect x="0" y="331" width="640" height="36" fill="#1c1c1c" />
+  <text x="14" y="353" fill="#FFCC00" font-size="13.5" font-weight="700">❯</text>
+  <text x="34" y="353" fill="#7a7a7a" font-size="13">Digite uma tarefa…</text>
+
+  <line x1="0" y1="367" x2="640" y2="367" stroke="#303030" />
+  <rect x="0" y="368" width="640" height="32" rx="10" fill="#141414" />
+  <rect x="8" y="374" width="68" height="20" rx="3" fill="#d4d4d4" />
+  <text x="42" y="388" fill="#141414" font-size="11.5" font-weight="700" text-anchor="middle">NORMAL</text>
+  <text x="88" y="388" fill="#a3a3a3" font-size="12">ctx <tspan fill="#4ade80">▰</tspan><tspan fill="#3a3a3a">▱▱▱▱▱▱▱</tspan> <tspan fill="#4ade80">12%</tspan></text>
 </svg>
 ```
