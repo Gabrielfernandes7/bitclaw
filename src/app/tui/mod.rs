@@ -388,7 +388,9 @@ impl App {
             }
             let busy = self.work.is_some() || self.flash.is_some() || self.play.is_some() || self.skill_job.is_some();
             if !(dirty || busy || was_busy) {
-                self.wait_and_handle(IDLE_POLL, &mut dirty)?;
+                if self.wait_and_handle(IDLE_POLL, &mut dirty)? {
+                    return Ok(());
+                }
                 continue;
             }
             dirty = false;
@@ -422,18 +424,21 @@ impl App {
             terminal.draw(|f| *chat_area = draw(f, &view)).map_err(|e| e.to_string())?;
             self.transcript.clamp(usize::from(self.chat_area.height));
             let wait = if busy { BUSY_POLL } else { IDLE_POLL };
-            self.wait_and_handle(wait, &mut dirty)?;
+            if self.wait_and_handle(wait, &mut dirty)? {
+                return Ok(());
+            }
         }
     }
 
     // Espera até `wait` por uma tecla, mouse, redimensionamento ou evento do agente; marca `dirty` se algo chegou.
-    fn wait_and_handle(&mut self, wait: Duration, dirty: &mut bool) -> Result<(), String> {
+    // Devolve `true` quando a tecla pediu para sair do laço (`/exit`, `/restart-dev`).
+    fn wait_and_handle(&mut self, wait: Duration, dirty: &mut bool) -> Result<bool, String> {
         if event::poll(wait).map_err(|e| e.to_string())? {
             *dirty = true;
             match event::read().map_err(|e| e.to_string())? {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
                     if self.on_key(key).map_err(|e| e.to_string())? {
-                        return Ok(());
+                        return Ok(true);
                     }
                 }
                 Event::Mouse(mouse) => self.on_mouse(mouse),
@@ -449,7 +454,7 @@ impl App {
         if self.drain_events()? {
             *dirty = true;
         }
-        Ok(())
+        Ok(false)
     }
 
     // Roda da mouse rola a conversa; arrastar nela seleciona e, ao soltar, copia.
