@@ -111,6 +111,13 @@ prompt() {
     memoria_continuar) printf '%s\n' "qual arquivo define a constante MUTED?" "nesse arquivo, troque MUTED por SECONDARY" ;;
   esac
 }
+# Respostas às aprovações que o `--yes` não cobre (executar código). Uma linha "s" por aprovação, com a
+# quebra de linha no fim; vazio nas demais. Sem isso, o "/exit" seguinte seria lido como recusa.
+approvals() {
+  case "$1" in
+    calculo_teste) printf 's\n' ;;
+  esac
+}
 # Mínimo de chamadas de ferramenta para a tarefa (critério 3 de docs/AVALIACAO.md), somando os turnos.
 # Editar arquivo existente conta a leitura antes (regra do prompt). 0 = responde sem ferramenta.
 minimo() {
@@ -186,7 +193,7 @@ for model in "${MODELS[@]}"; do
         rm -rf "$dir" && mkdir -p "$dir"
         (cd "$dir" && seed "$task")
         start=$(date +%s)
-        printf '%s\n/exit\n' "$(prompt "$task")" | BITCLAW_STATS=1 XDG_CONFIG_HOME="$WORK/config" "$BIN" ${CONFIG:+--config "$CONFIG"} --dir "$dir" --model "$model" --yes >"$log" 2>&1
+        { printf '%s\n' "$(prompt "$task")"; approvals "$task"; printf '/exit\n'; } | BITCLAW_STATS=1 XDG_CONFIG_HOME="$WORK/config" "$BIN" ${CONFIG:+--config "$CONFIG"} --dir "$dir" --model "$model" --yes >"$log" 2>&1
         secs=$(( $(date +%s) - start ))
         grep -q "HTTP 429" "$log" || break
         sleep 30
