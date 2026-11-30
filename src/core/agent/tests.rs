@@ -155,7 +155,7 @@ fn delete_then_claim_has_no_warning() {
 #[test]
 fn question_answered_in_text_has_no_warning() {
     let r = root("question");
-    let model = fake(vec![text("No diretório há calc.py e fib.py.")]);
+    let model = fake(vec![text("No diretório há duas funções de cálculo.")]);
     let report = run(&model, &crate::toolkit::default_registry(), &r, &mut start(), &AutoApprover).unwrap();
     assert!(crate::toolkit::claims::warnings(&report).is_empty());
 }

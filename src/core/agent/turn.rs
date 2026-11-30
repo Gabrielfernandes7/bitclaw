@@ -56,6 +56,22 @@ fn already_in_history(messages: &[Value], content: &str) -> bool {
 
 // Quantas vezes por turno a verificação automática pode devolver um problema ao modelo.
 const MAX_VERIFY_ROUNDS: usize = 2;
+// Resposta que cita um arquivo sem nenhuma ferramenta ter rodado no turno: volta uma vez para ler.
+const MAX_CITE_RETRIES: usize = 1;
+const CITE_NUDGE: &str = "Você citou {path} sem usar nenhuma ferramenta neste turno. Antes de responder, procure com \
+grep_files usando termos do pedido (em português e em inglês), leia o trecho que ele achou com read_file, e responda \
+só com o que a ferramenta devolveu. Se a busca não achar nada, diga isso.";
+const FILE_EXTENSIONS: [&str; 14] = ["rs", "md", "toml", "py", "sh", "txt", "json", "svg", "lock", "yml", "yaml", "js", "ts", "html"];
+
+// Primeiro caminho de arquivo que o texto cita (ex.: `src/app/tui/brand.rs`, `docs/MASCOTE.md`).
+fn cited_file(text: &str) -> Option<&str> {
+    text.split_whitespace()
+        .map(|t| t.trim_matches(|c: char| !c.is_alphanumeric()))
+        .find(|t| {
+            let Some((stem, ext)) = t.rsplit_once('.') else { return false };
+            !stem.is_empty() && !stem.ends_with('.') && FILE_EXTENSIONS.contains(&ext)
+        })
+}
 
 // Corta `text` em `max` caracteres, dizendo quanto ficou de fora. `max == 0` não corta.
 pub(crate) fn clip(text: String, max: usize) -> String {
@@ -156,6 +172,7 @@ fn turn_loop(
     let mut same_path: Option<(String, usize)> = None;
     let mut empty_retries = 0;
     let mut nudge = false;
+    let mut cite_retries = 0;
 
     for _ in 0..limits.max_steps {
         if progress.cancelled() {
@@ -238,7 +255,17 @@ fn turn_loop(
             continue;
         }
         if calls.is_empty() {
-            report.text = msg.get("content").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            let text = msg.get("content").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            // Sem nenhuma ferramenta no turno, um arquivo citado é palpite: pede a leitura antes de aceitar.
+            if let Some(path) = cited_file(&text)
+                && report.actions.is_empty()
+                && cite_retries < MAX_CITE_RETRIES
+            {
+                cite_retries += 1;
+                messages.push(json!({"role": "user", "content": CITE_NUDGE.replace("{path}", path)}));
+                continue;
+            }
+            report.text = text;
             return Ok(report);
         }
 
@@ -445,4 +472,17 @@ fn finish_without_tools(
         }
     }
     Ok(report)
+}
+
+#[cfg(test)]
+mod cite_tests {
+    use super::cited_file;
+
+    #[test]
+    fn finds_a_file_path_in_an_answer() {
+        assert_eq!(cited_file("O mascote está em src/app/tui/brand.rs."), Some("src/app/tui/brand.rs"));
+        assert_eq!(cited_file("veja (docs/MASCOTE.md), linha 3"), Some("docs/MASCOTE.md"));
+        assert_eq!(cited_file("Olá! Posso ajudar."), None);
+        assert_eq!(cited_file("versão 0.2.0 e 3.5 vezes"), None);
+    }
 }
