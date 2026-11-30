@@ -45,6 +45,9 @@ pub(in crate::app::tui) fn note(text: &str) -> Line<'static> {
 // Altura da faixa do mascote.
 pub(in crate::app::tui) const MASCOT_ROWS: u16 = 3;
 
+// Colunas entre a imagem do mascote e o texto, no caminho gráfico (iTerm2): mais que nos caracteres.
+pub(in crate::app::tui) const GRAPHIC_GAP: usize = 3;
+
 // Linhas em branco acima do mascote, para o cabeçalho não encostar no topo do terminal.
 pub(in crate::app::tui) const TOP_GAP: u16 = 1;
 
@@ -157,7 +160,7 @@ pub(in crate::app::tui) fn banner_lines(settings: &Settings, stats: &SessionStat
         } else if settings.graphics {
             let pad = " ".repeat(mw as usize);
             for i in 0..mh as usize {
-                let mut spans = vec![Span::raw(pad.clone()), Span::raw("  ")];
+                let mut spans = vec![Span::raw(pad.clone()), Span::raw(" ".repeat(GRAPHIC_GAP))];
                 if let Some(h) = head.get(i) {
                     spans.extend(h.spans.iter().cloned());
                 }

@@ -1383,7 +1383,7 @@ mod tests {
         for i in 0..MASCOT_ROWS as usize {
             let row = &lines[TOP_GAP as usize + i];
             assert_eq!(row.spans[0].content, "          ", "10 espaços reservados para a imagem do mascote");
-            assert_eq!(row.spans[1].content, "  ", "2 espaços de margem entre mascote e texto");
+            assert_eq!(row.spans[1].content, " ".repeat(GRAPHIC_GAP), "3 espaços de margem entre mascote e texto");
         }
         let full = lines[TOP_GAP as usize].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
         assert!(full.contains("BitClaw"));
