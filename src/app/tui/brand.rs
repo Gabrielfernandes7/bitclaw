@@ -107,14 +107,6 @@ pub fn crab_scaled(scale: usize, eyes_open: bool) -> Vec<String> {
     halfblocks(&grid, scale)
 }
 
-// Uma peça de montar das de `assets/bitclaw-bricks.svg`: os pinos numa linha de pixel e o corpo embaixo.
-// `studs` marca as colunas dos pinos (`#`); `body` é a altura do corpo em pixels.
-pub fn brick(studs: &str, body: usize) -> Vec<String> {
-    let mut grid = vec![studs.chars().map(|c| c == '#').collect::<Vec<_>>()];
-    grid.extend(std::iter::repeat_n(vec![true; studs.chars().count()], body));
-    halfblocks(&grid, 1)
-}
-
 pub fn moon() -> Vec<String> {
     halfblocks(&svg_grid(MOON_SVG), 1)
 }
@@ -285,7 +277,7 @@ pub const CELL_ROWS: u16 = 6;
 const CELL_YELLOW: Color = Color::Rgb(255, 204, 0);
 
 // TEMPORÁRIO, para comparar tamanhos no Terminal.app. Escolha por `BITCLAW_MASCOTE`:
-// `2x6` (2 colunas por pixel), `1x6` (1), `1.5x6` (alternando 1 e 2) e `half` (meios-blocos 10×3, padrão).
+// `2x6` (2 colunas por pixel, padrão), `1x6` (1), `1.5x6` (alternando 1 e 2) e `half` (meios-blocos 10×3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CellStyle {
     Wide,
@@ -297,11 +289,13 @@ pub enum CellStyle {
 impl CellStyle {
     pub fn current() -> Self {
         static STYLE: OnceLock<CellStyle> = OnceLock::new();
+        // Padrão `2x6`: uma célula de terminal tem cerca de 1:2, então dois de largura por seis de altura
+        // dão a proporção 240×144 do SVG. Os meios-blocos (`half`) deixam tracejado no Terminal.app.
         *STYLE.get_or_init(|| match std::env::var("BITCLAW_MASCOTE").as_deref() {
-            Ok("2x6") => CellStyle::Wide,
             Ok("1x6") => CellStyle::Narrow,
             Ok("1.5x6") => CellStyle::Mixed,
-            _ => CellStyle::Half,
+            Ok("half") => CellStyle::Half,
+            _ => CellStyle::Wide,
         })
     }
 
@@ -600,12 +594,6 @@ mod tests {
         assert!(two.iter().all(|l| l.chars().count() == 20));
         assert!(two.iter().all(|l| l.chars().all(|c| c == ' ' || c == '█')), "só blocos inteiros: {two:?}");
         assert_ne!(crab_scaled(2, false), two, "a piscada fecha os olhos");
-    }
-
-    #[test]
-    fn a_brick_has_studs_on_top_of_its_body() {
-        assert_eq!(brick(".#..#.", 3), vec!["▄█▄▄█▄".to_string(), "██████".to_string()]);
-        assert_eq!(brick(".#..#.", 1), vec!["▄█▄▄█▄".to_string()]);
     }
 
     #[test]
