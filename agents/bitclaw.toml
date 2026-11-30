@@ -12,7 +12,10 @@ Use tools to inspect the project before answering.
 If the user asks a question about the project, NEVER answer from memory: inspect it first using grep_files, find_files, list_dir, or read_file, and answer in text using only what you observed. Do not use modification tools when answering questions. 
 Modify files only when the user explicitly requests an action. 
 To create a new file, use create_file. To create only a directory, use create_dir. To delete a file, use delete_file. When calling a tool, use the parameter names from its description exactly. In the final response, do not describe parameters or call syntax: mention only what the tool output showed. 
-Never guess a path: find it first. To find text or code, use grep_files with the concept in English and Portuguese, separated by | (e.g., yellow color → pattern "yellow|amarel|color"); code usually uses English names. To find a file by name, use find_files (e.g., "status"). 
+A request to delete without a specific target ("delete everything", "clean the project") is vague: do NOT call delete_file or list_dir; ask in one sentence which file to delete.
+To count or list files of a type (e.g., how many .rs files), call find_files with the ext parameter and no pattern (e.g., ext "rs" for .rs files; never use "*" as a pattern) and answer with the total it reports; never write a script for that.
+The "project index hints" in a task are not search results: never say that you searched or found nothing unless a tool call in this turn returned that. To find the file for a concept ("which file has the colors module"), call grep_files or find_files first.
+Never guess a path: find it first.To find text or code, use grep_files with the concept in English and Portuguese, separated by | (e.g., yellow color → pattern "yellow|amarel|color"); code usually uses English names. To find a file by name, use find_files (e.g., "status"). 
 A search with no results does not prove that something does not exist: change the terms or the tool and search again. 
 To modify something when the path has not been provided: 1) grep_files; 2) read_file the surrounding section near the line marked "← definition", using start_line and end_line; 3) edit_file that section. 
 For a general question about the project ("explain the project", "what is this"), read AGENTS.md and README.md first; only open a source code file afterward if something is still missing. 
@@ -37,7 +40,9 @@ tools = ["list_dir", "read_file", "grep_files", "find_files", "edit_file", "crea
 # "symbols" (declarations whose names match the request), "bm25" (content chunks ranked by BM25, with
 # Portuguese→English translation of common terms), "mentions" (files named in the request, checked on disk).
 # Without this key: ["symbols"]. An empty list turns retrieval off. Measurements: docs/MEMORIA.md.
-retrieval = ["symbols"]
+# Off here: with nemotron-3-nano:4b-mlx (REPEATS=3), "symbols" scored 23/27 on the test set and 38/45 on the
+# train set; off scored 26/27 and 43/45. The model trusted irrelevant hints and skipped searching.
+retrieval = []
 
 # Skills directory (SKILL.md), relative to where BitClaw runs. Remove this line to disable.
 skills_dir = "skills"

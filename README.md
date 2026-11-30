@@ -100,7 +100,7 @@ dedup = false         # leitura idêntica a uma que está no histórico volta co
 
 Campos desconhecidos, ferramentas inexistentes ou repetidas e valores incoerentes (ex.: `context_window` menor que `reserve_output_tokens`) são erros com mensagem clara. `--model` e `--url` sobrescrevem o arquivo.
 
-**Recuperação antes do turno.** `retrieval` lista o que o harness procura sozinho e anexa à tarefa, sem o modelo pedir: `symbols` (declarações cujo nome casa com o pedido, o padrão), `bm25` (trechos do conteúdo, por BM25, com tradução de termos comuns do português) e `mentions` (arquivos citados no pedido, conferidos no disco: existe, ou onde está). As medições estão em [`docs/MEMORIA.md`](docs/MEMORIA.md).
+**Recuperação antes do turno.** `retrieval` lista o que o harness procura sozinho e anexa à tarefa, sem o modelo pedir: `symbols` (declarações cujo nome casa com o pedido, o padrão), `bm25` (trechos do conteúdo, por BM25, com tradução de termos comuns do português) e `mentions` (arquivos citados no pedido, conferidos no disco: existe, ou onde está). Sem a chave, o padrão é `symbols`; o agente embutido a desliga (`retrieval = []`), porque com o nemotron-3-nano:4b-mlx as pistas atrapalharam a busca. As medições estão em [`docs/MEMORIA.md`](docs/MEMORIA.md).
 
 **Memória da sessão.** A sessão sempre registra o que as ferramentas confirmaram (lido, alterado, falhou, recusado) e por que um turno parou; `/memory` mostra. Com `[memory] note`, a tarefa seguinte recebe só o que a conversa não mostra mais (resultados que saíram com turnos descartados, um turno que falhou no meio). Não guarda conteúdo de arquivo e some com a sessão.
 

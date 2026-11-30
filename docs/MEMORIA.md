@@ -602,6 +602,17 @@ Com modelo real, nemotron-3-nano:4b-mlx, REPEATS=3, `bm25` contra `symbols`:
 
 Por tarefa, os resultados são idênticos nos dois conjuntos. Arquivos: `dreams/{symbols,bm25}-{treino,teste}-nemotron.tsv`.
 
+Depois de três regras novas no prompt (pedido vago de apagar vira pergunta; contar arquivos usa `find_files` com `ext`; as pistas do índice não são resultado de busca) e de o `eval.sh` passar a aprovar o `run_python` do `calculo_teste`, o mesmo modelo, REPEATS=3, com a recuperação desligada (`retrieval = []`):
+
+| conjunto | symbols | bm25 | desligada |
+|---|---|---|---|
+| treino | 38/45 | não medido | **43/45** |
+| teste | 23/27 | 19/27 | **26/27** |
+
+Diferenças por tarefa, `symbols` contra desligada: `achar_nome_teste` 0/3 contra 3/3, `achar_arquivo` 0/3 contra 3/3, `navegar_real` 0/3 contra 2/3, `navegar_cor` 2/3 contra 3/3 e `achar_funcao` 3/3 contra 2/3. Em `achar_nome_teste` com `symbols`, o modelo respondeu "a busca não achou nada" sem chamar ferramenta alguma, com 160 caracteres de pistas anexadas. Os logs das outras tarefas que falharam não foram lidos. Com `bm25`, `achar_nome_teste` melhora (1/3), mas `busca_conteudo_teste` cai de 3/3 para 0/3.
+
+Decisão: o agente embutido (`agents/bitclaw.toml`) passa a `retrieval = []`. O padrão da biblioteca, sem a chave, continua `symbols`. Vale só para nemotron-3-nano:4b-mlx. O qwen3.5:0.8b-mlx só rodou na linha de base, com uma repetição, e não foi remedido com as regras novas. A recuperação sem modelo (tabelas acima) continua válida para comparar recuperadores entre si, mas não prevê o efeito no modelo. Arquivos: `dreams/prompt2-{symbols,off}-{treino,teste}-nemotron.tsv` e `dreams/prompt2-bm25-teste-nemotron.tsv`.
+
 Memória da sessão, conjunto `memoria` (REPEATS=3), com `note = true` e com `dedup = true`, um de cada vez:
 
 | modelo | base | note | dedup |
