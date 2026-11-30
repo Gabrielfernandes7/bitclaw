@@ -9,6 +9,7 @@ pub mod fs;
 pub mod script;
 pub mod verify;
 
+use crate::core::retrieve::{Chain, Retriever};
 use crate::core::tool::{Registry, Tool};
 
 // Nomes das ferramentas embutidas, na ordem padrão.
@@ -53,6 +54,43 @@ pub fn registry_from_names<S: AsRef<str>>(names: &[S]) -> Result<Registry, Strin
     Ok(Registry::new(tools))
 }
 
+// Recuperadores embutidos, pelos nomes do campo `retrieval` do TOML.
+pub const BUILTIN_RETRIEVERS: &[&str] = &["symbols", "mentions", "bm25"];
+// O que vale quando a configuração não diz: o índice de símbolos, como antes da chave existir.
+pub const DEFAULT_RETRIEVAL: &[&str] = &["symbols"];
+
+// Constrói um recuperador embutido pelo nome. Nome desconhecido devolve `None`.
+pub fn retriever_catalog(name: &str) -> Option<Box<dyn Retriever>> {
+    match name {
+        "symbols" => Some(Box::new(fs::SymbolIndex::default())),
+        "mentions" => Some(Box::new(fs::FileMentions)),
+        "bm25" => Some(Box::new(fs::Bm25Index::default())),
+        _ => None,
+    }
+}
+
+// Monta a recuperação pelos nomes dados, na ordem. Lista vazia desliga (`None`); nome desconhecido ou
+// repetido é erro, como nas ferramentas.
+pub fn retriever_from_names<S: AsRef<str>>(names: &[S]) -> Result<Option<Box<dyn Retriever>>, String> {
+    let mut seen: Vec<&str> = Vec::new();
+    let mut parts: Vec<Box<dyn Retriever>> = Vec::new();
+    for name in names {
+        let name = name.as_ref();
+        if seen.contains(&name) {
+            return Err(format!("recuperador repetido na configuração: {name}"));
+        }
+        seen.push(name);
+        parts.push(retriever_catalog(name).ok_or_else(|| {
+            format!("recuperador desconhecido na configuração: {name}. Disponíveis: {}", BUILTIN_RETRIEVERS.join(", "))
+        })?);
+    }
+    Ok(match parts.len() {
+        0 => None,
+        1 => parts.pop(),
+        _ => Some(Box::new(Chain(parts))),
+    })
+}
+
 // Todas as ferramentas embutidas.
 pub fn default_registry() -> Registry {
     registry_from_names(BUILTIN_TOOLS).expect("as ferramentas embutidas existem")
@@ -79,6 +117,16 @@ mod tests {
     fn the_bundled_config_names_only_known_tools() {
         let cfg = AgentConfig::from_toml(include_str!("../../agents/bitclaw.toml")).unwrap();
         assert_eq!(registry_from_names(&cfg.tools).unwrap().names().len(), BUILTIN_TOOLS.len());
+    }
+
+    #[test]
+    fn retrievers_are_resolved_by_name() {
+        assert!(retriever_from_names::<&str>(&[]).unwrap().is_none(), "lista vazia desliga");
+        assert!(retriever_from_names(DEFAULT_RETRIEVAL).unwrap().is_some());
+        assert!(retriever_from_names(BUILTIN_RETRIEVERS).unwrap().is_some());
+        let err = retriever_from_names(&["bm52"]).err().unwrap();
+        assert!(err.contains("bm52") && err.contains("bm25"), "{err}");
+        assert!(retriever_from_names(&["bm25", "bm25"]).is_err());
     }
 
     #[test]

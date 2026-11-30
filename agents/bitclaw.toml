@@ -33,6 +33,12 @@ Remember: questions about the project = call grep_files, find_files, list_dir, o
 # Remove it from the list for an agent that does not execute anything.
 tools = ["list_dir", "read_file", "grep_files", "find_files", "edit_file", "create_file", "create_dir", "delete_file", "run_script", "run_python", "run_command"]
 
+# Hints the harness finds by itself and attaches to each task, before the model sees it (no tool call):
+# "symbols" (declarations whose names match the request), "bm25" (content chunks ranked by BM25, with
+# Portuguese→English translation of common terms), "mentions" (files named in the request, checked on disk).
+# Without this key: ["symbols"]. An empty list turns retrieval off. Measurements: docs/MEMORIA.md.
+retrieval = ["symbols"]
+
 # Skills directory (SKILL.md), relative to where BitClaw runs. Remove this line to disable.
 skills_dir = "skills"
 
@@ -57,10 +63,18 @@ max_steps = 8
 # Consecutive failures from the same tool before the turn is terminated.
 max_consecutive_failures = 2
 # Tokens reserved for the response, outside the conversation history budget.
-reserve_output_tokens = 2048
+reserve_output_tokens = 8192
 # Small models (~1B): destructive tools are available only after inspecting the project.
 phased = false
 # Maximum number of characters in each tool result returned to the model (0 = no limit).
 max_tool_output = 0
 # After modifications, run `cargo check` (Rust) or `py_compile` (Python) and return any errors to the model.
 verify = false
+
+# Session memory (src/core/memory.rs). It always records what the tools confirmed (read, changed, failed,
+# refused) and why a turn stopped; /memory shows it. These keys decide what goes back to the model.
+[memory]
+# Attach to the next task only what left the conversation (trimmed results, a turn that failed midway).
+note = false
+# A read result identical to one already in the history comes back as a short reference.
+dedup = false

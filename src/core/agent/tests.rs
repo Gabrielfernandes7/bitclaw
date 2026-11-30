@@ -1002,3 +1002,157 @@ fn an_invented_parameter_is_refused_before_the_tool_runs() {
     assert!(msg.contains("faltam path") && msg.contains("arquivo"), "{msg}");
     assert!(!r.join("x.sh").exists());
 }
+
+// Modelo falso que informa tokens, como o Ollama faz em cada resposta.
+struct Counting(RefCell<VecDeque<(Value, u64, u64)>>);
+
+impl ChatModel for Counting {
+    fn complete(&self, _messages: &[Value], _tools: &[ToolSpec]) -> Result<Reply, String> {
+        let (message, prompt, output) = self.0.borrow_mut().pop_front().ok_or("roteiro esgotado")?;
+        Ok(Reply { message, prompt_tokens: Some(prompt), output_tokens: Some(output) })
+    }
+}
+
+#[test]
+fn stats_count_model_calls_tokens_and_tool_calls() {
+    let r = root("stats");
+    fs::write(r.join("a.txt"), "conteúdo\n").unwrap();
+    let model = Counting(RefCell::new(
+        vec![
+            (call("read_file", json!({"path": "a.txt"})), 100, 10),
+            (call("read_file", json!({"path": "a.txt"})), 180, 12),
+            (text("pronto"), 150, 5),
+        ]
+        .into(),
+    ));
+    let report = run(&model, &crate::toolkit::default_registry(), &r, &mut start(), &AutoApprover).unwrap();
+    let s = &report.stats;
+    assert_eq!(s.model_calls, 3);
+    assert_eq!((s.prompt_tokens, s.output_tokens, s.peak_prompt_tokens), (430, 27, 180));
+    assert_eq!(s.tool_calls, 2, "a repetida também conta como pedida");
+    assert_eq!(s.suppressed, 1, "a leitura repetida não rodou");
+    assert_eq!(report.actions.len(), 1);
+    assert_eq!(s.errors(), 0);
+    assert!(s.elapsed >= s.model_time);
+}
+
+#[test]
+fn stats_separate_argument_unknown_tool_and_tool_errors() {
+    let r = root("stats-errors");
+    let model = fake(vec![
+        call("read_file", json!({"arquivo": "a.txt"})),
+        call("make_file", json!({"path": "a.txt"})),
+        call("read_file", json!({"path": "nao_existe.txt"})),
+        text("ok"),
+    ]);
+    let report = run(&model, &crate::toolkit::default_registry(), &r, &mut start(), &AutoApprover).unwrap();
+    let s = &report.stats;
+    assert_eq!((s.arg_errors, s.unknown_tools, s.tool_errors), (1, 1, 1), "{s:?}");
+    assert_eq!(s.errors(), 3);
+}
+
+#[test]
+fn stats_count_calls_written_as_text_and_empty_retries() {
+    let r = root("stats-text");
+    let model = fake(vec![
+        text(""),
+        text(r#"{"name": "list_dir", "arguments": {"path": "."}}"#),
+        text("ok"),
+    ]);
+    let report = run(&model, &crate::toolkit::default_registry(), &r, &mut start(), &AutoApprover).unwrap();
+    assert_eq!(report.stats.empty_retries, 1);
+    assert_eq!(report.stats.from_text, 1);
+    assert_eq!(report.stats.model_calls, 3);
+}
+
+#[test]
+fn stats_count_blocked_calls() {
+    let r = root("stats-blocked");
+    let create = || call("create_file", json!({"path": "a.txt", "content": "x"}));
+    let model = fake(vec![create(), create(), text("ok")]);
+    let report = run(&model, &crate::toolkit::default_registry(), &r, &mut start(), &AutoApprover).unwrap();
+    assert_eq!(report.stats.blocked, 1);
+}
+
+#[test]
+fn stats_line_is_stable_key_value() {
+    let line = TurnStats { model_calls: 2, prompt_tokens: 300, tool_calls: 1, ..Default::default() }.line();
+    assert!(line.starts_with("[métricas] modelo=2 tok_in=300 "), "{line}");
+    assert!(line.contains(" ferramentas=1 ") && line.contains(" seg=0.0 "), "{line}");
+    // Cada campo é chave=valor, sem espaço no valor: o eval.sh lê com awk.
+    assert!(line.split_whitespace().skip(1).all(|kv| kv.split_once('=').is_some_and(|(k, v)| !k.is_empty() && !v.is_empty())), "{line}");
+}
+
+fn dedup() -> Limits {
+    Limits { dedup_results: true, ..Limits::default() }
+}
+
+// Dois turnos seguidos que leem o mesmo arquivo; entre eles, `between` pode mexer no disco.
+fn read_twice(name: &str, limits: Limits, between: impl FnOnce(&Path)) -> (TurnReport, Vec<Value>) {
+    let r = root(name);
+    fs::write(r.join("a.txt"), "linha de conteúdo\n".repeat(20)).unwrap();
+    let registry = crate::toolkit::default_registry();
+    let mut msgs = start();
+    let first = fake(vec![call("read_file", json!({"path": "a.txt"})), text("li")]);
+    run_turn_with(&first, &registry, &r, &mut msgs, &AutoApprover, &mut ctx(), &Silent, limits, None).unwrap();
+    between(&r);
+    msgs.push(json!({"role": "user", "content": "leia de novo"}));
+    let second = fake(vec![call("read_file", json!({"path": "a.txt"})), text("li de novo")]);
+    let report = run_turn_with(&second, &registry, &r, &mut msgs, &AutoApprover, &mut ctx(), &Silent, limits, None).unwrap();
+    (report, msgs)
+}
+
+#[test]
+fn an_identical_result_already_in_history_becomes_a_reference() {
+    let (report, msgs) = read_twice("dedup", dedup(), |_| {});
+    assert_eq!(report.stats.deduplicated, 1);
+    assert_eq!(report.actions.len(), 1, "a leitura rodou de verdade");
+    let results: Vec<&str> = msgs.iter().filter(|m| m["role"] == "tool").filter_map(|m| m["content"].as_str()).collect();
+    assert_eq!(results.len(), 2);
+    assert!(results[0].starts_with("linha de conteúdo"));
+    assert!(results[1].contains("resultado idêntico"), "{}", results[1]);
+    assert!(matches!(&report.actions[0].outcome, Outcome::Done(t) if t.starts_with("linha")), "o relatório guarda o resultado inteiro");
+}
+
+#[test]
+fn a_changed_file_is_sent_again_in_full() {
+    let (report, msgs) = read_twice("dedup-changed", dedup(), |r| fs::write(r.join("a.txt"), "outro conteúdo\n".repeat(20)).unwrap());
+    assert_eq!(report.stats.deduplicated, 0);
+    assert!(msgs.iter().any(|m| m["content"].as_str().is_some_and(|c| c.starts_with("outro conteúdo"))));
+}
+
+#[test]
+fn without_dedup_the_result_is_repeated() {
+    let (report, msgs) = read_twice("dedup-off", Limits::default(), |_| {});
+    assert_eq!(report.stats.deduplicated, 0);
+    assert_eq!(msgs.iter().filter(|m| m["content"].as_str().is_some_and(|c| c.starts_with("linha de conteúdo"))).count(), 2);
+}
+
+#[test]
+fn short_results_are_never_replaced() {
+    let r = root("dedup-short");
+    fs::write(r.join("a.txt"), "curto").unwrap();
+    let registry = crate::toolkit::default_registry();
+    let mut msgs = start();
+    for _ in 0..2 {
+        let model = fake(vec![call("read_file", json!({"path": "a.txt"})), text("ok")]);
+        let report = run_turn_with(&model, &registry, &r, &mut msgs, &AutoApprover, &mut ctx(), &Silent, dedup(), None).unwrap();
+        assert_eq!(report.stats.deduplicated, 0);
+        msgs.push(json!({"role": "user", "content": "de novo"}));
+    }
+}
+
+#[test]
+fn a_repaired_read_runs_with_the_fixed_path_and_says_so() {
+    let r = root("repair-loop");
+    fs::create_dir_all(r.join("src/ui")).unwrap();
+    fs::write(r.join("src/ui/theme.rs"), "pub const ACCENT: u8 = 1;\n").unwrap();
+    let model = fake(vec![call("read_file", json!({"path": "theme.rs"})), text("li")]);
+    let mut msgs = start();
+    let report = run(&model, &crate::toolkit::default_registry(), &r, &mut msgs, &AutoApprover).unwrap();
+    assert_eq!(report.stats.repaired, 1);
+    assert_eq!(report.actions[0].args["path"], "src/ui/theme.rs", "o relatório guarda a chamada que rodou");
+    assert!(matches!(&report.actions[0].outcome, Outcome::Done(t) if t.contains("ACCENT")));
+    let result = msgs.iter().find(|m| m["role"] == "tool").unwrap()["content"].as_str().unwrap();
+    assert!(result.starts_with("['theme.rs' não existe; li 'src/ui/theme.rs'") && result.contains("ACCENT"), "{result}");
+}

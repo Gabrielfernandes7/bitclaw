@@ -384,3 +384,59 @@ fn read_file_suggests_the_name_with_extension() {
     let Outcome::Error(c) = run(&r, "read_file", json!({"path": "readme"})) else { panic!() };
     assert!(c.contains("README.md"), "{c}");
 }
+
+fn repair(root: &Path, args: Value) -> Option<(Value, String)> {
+    crate::toolkit::default_registry().repair(&ToolContext::new(root, &AutoApprover), "read_file", &args)
+}
+
+#[test]
+fn read_file_repairs_a_missing_path_with_a_single_file_of_that_name() {
+    let r = root("repair-one");
+    fs::create_dir_all(r.join("src/ui")).unwrap();
+    fs::write(r.join("src/ui/theme.rs"), "pub const A: u8 = 1;\n").unwrap();
+    let (fixed, note) = repair(&r, json!({"path": "src/theme.rs", "start_line": 1})).expect("deveria consertar");
+    assert_eq!(fixed, json!({"path": "src/ui/theme.rs", "start_line": 1}), "só o caminho muda");
+    assert!(note.contains("'src/theme.rs' não existe; li 'src/ui/theme.rs'"), "{note}");
+    // Caminho que existe não é tocado.
+    assert!(repair(&r, json!({"path": "src/ui/theme.rs"})).is_none());
+    // Sem argumento de caminho, nada a consertar.
+    assert!(repair(&r, json!({})).is_none());
+}
+
+#[test]
+fn read_file_does_not_guess_between_several_files_and_lists_them() {
+    let r = root("repair-many");
+    fs::create_dir_all(r.join("a")).unwrap();
+    fs::create_dir_all(r.join("b")).unwrap();
+    fs::write(r.join("a/mod.rs"), "x").unwrap();
+    fs::write(r.join("b/mod.rs"), "y").unwrap();
+    assert!(repair(&r, json!({"path": "mod.rs"})).is_none());
+    let Outcome::Error(e) = run(&r, "read_file", json!({"path": "mod.rs"})) else { panic!() };
+    assert!(e.contains("Arquivos do projeto com esse nome: a/mod.rs, b/mod.rs."), "{e}");
+}
+
+#[test]
+fn hidden_and_ignored_files_are_not_repair_targets() {
+    let r = root("repair-hidden");
+    fs::create_dir_all(r.join(".git")).unwrap();
+    fs::create_dir_all(r.join("target")).unwrap();
+    fs::write(r.join(".git/config"), "x").unwrap();
+    fs::write(r.join("target/out.rs"), "x").unwrap();
+    assert!(repair(&r, json!({"path": "config"})).is_none());
+    assert!(repair(&r, json!({"path": "out.rs"})).is_none());
+}
+
+#[test]
+fn edit_and_delete_name_the_file_but_never_redirect() {
+    let r = root("repair-edit");
+    fs::create_dir_all(r.join("src")).unwrap();
+    fs::write(r.join("src/calc.py"), "x = 1\n").unwrap();
+    let Outcome::Error(e) = run(&r, "edit_file", json!({"path": "calc.py", "old": "x = 1", "new": "x = 2"})) else { panic!() };
+    assert!(e.contains("use path \"src/calc.py\""), "{e}");
+    let Outcome::Error(d) = run(&r, "delete_file", json!({"path": "calc.py"})) else { panic!() };
+    assert!(d.contains("src/calc.py"), "{d}");
+    assert_eq!(fs::read_to_string(r.join("src/calc.py")).unwrap(), "x = 1\n", "nada mudou");
+    let registry = crate::toolkit::default_registry();
+    let ctx = ToolContext::new(&r, &AutoApprover);
+    assert!(registry.repair(&ctx, "edit_file", &json!({"path": "calc.py"})).is_none(), "alteração não é consertada");
+}

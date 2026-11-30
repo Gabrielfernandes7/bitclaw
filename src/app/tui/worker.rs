@@ -25,6 +25,8 @@ pub(super) enum Command {
     Plan(bool),
     // Desfaz o último turno com alterações (ver `toolkit::fs::journal`).
     Undo,
+    // Mostra a memória da sessão (ver `core::memory`).
+    Memory,
 }
 
 pub(super) enum UiEvent {
@@ -44,6 +46,8 @@ pub(super) enum UiEvent {
     Fatal(String),
     // Aviso curto para o histórico (troca de modelo, esforço ajustado, erro de troca).
     Notice(String),
+    // Várias linhas de aviso de uma vez (ex.: `/memory`).
+    Notes(Vec<String>),
     // Fim do `/init`: o texto de resultado ou o erro.
     InitDone(Result<String, String>),
 }
@@ -167,6 +171,10 @@ pub(super) fn worker<F>(
                 let _ = tx.send(UiEvent::Notice(notice));
             }
             Command::Plan(on) => session.set_plan(on),
+            Command::Memory => {
+                let lines = session.memory().summary().lines().map(str::to_string).collect();
+                let _ = tx.send(UiEvent::Notes(lines));
+            }
             Command::Undo => {
                 let notice = bitclaw::toolkit::fs::journal::undo_last_turn(session.root());
                 let _ = tx.send(UiEvent::Notice(notice));

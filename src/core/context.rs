@@ -237,6 +237,20 @@ fn prune_old_results(messages: &mut [Value], head: usize, current: usize, total:
     pruned
 }
 
+// As chamadas (ferramenta, `path`) cujo resultado ainda está inteiro no histórico: nem saiu com um turno
+// descartado, nem virou o marcador da poda. A memória da sessão usa isto para não repetir o que o modelo já vê.
+pub fn results_in_history(messages: &[Value]) -> Vec<(String, Option<String>)> {
+    tool_targets(messages)
+        .into_iter()
+        .zip(messages)
+        .filter_map(|(target, m)| {
+            let target = target?;
+            let content = m.get("content").and_then(Value::as_str)?;
+            (!content.starts_with(PRUNED_MARK)).then_some((target.name, target.path))
+        })
+        .collect()
+}
+
 // Tamanho de um valor JSON (mensagem ou esquemas), em caracteres.
 pub fn value_size(value: &Value) -> usize {
     value.to_string().chars().count()

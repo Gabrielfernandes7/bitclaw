@@ -47,7 +47,7 @@ fn delete_file(root: &Path, args: &Value, approver: &dyn Approver) -> Result<Out
         return Err(format!("{rel} é uma pasta; delete_file remove só arquivos"));
     }
     if !path.is_file() {
-        return Err(format!("{rel} não existe"));
+        return Err(format!("{rel} não existe.{}", super::walk::same_name_hint(root, rel)));
     }
 
     let content = fs::read_to_string(&path).unwrap_or_default();

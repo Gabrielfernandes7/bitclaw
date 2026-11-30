@@ -623,6 +623,11 @@ impl App {
                 UiEvent::Notice(text) => {
                     self.print(vec![note(&text), Line::default()]).map_err(|e| e.to_string())?;
                 }
+                UiEvent::Notes(texts) => {
+                    let mut lines: Vec<Line<'static>> = texts.iter().map(|t| note(t)).collect();
+                    lines.push(Line::default());
+                    self.print(lines).map_err(|e| e.to_string())?;
+                }
                 UiEvent::InitDone(result) => {
                     self.work = None;
                     let text = match result {
@@ -752,15 +757,16 @@ mod tests {
         assert!(lines[6].starts_with("  /context") && lines[7].starts_with("  /temp"), "{lines:?}");
         assert!(lines[8].starts_with("  /init"), "{lines:?}");
         assert!(lines[9].starts_with("  /plan") && lines[10].starts_with("  /soul"), "{lines:?}");
-        assert!(lines[11].starts_with("  /clear") && lines[12].starts_with("  /think"), "{lines:?}");
-        assert!(lines[13].starts_with("  /skills"), "{lines:?}");
-        assert!(lines[14].starts_with("  /skill ") && lines[14].contains("baixa uma skill"), "{lines:?}");
-        assert!(lines[15].starts_with("  /openrouter"), "{lines:?}");
-        assert!(lines[16].starts_with("  /status"), "{lines:?}");
-        assert!(lines[17].starts_with("  /undo"), "{lines:?}");
-        assert!(lines[18].starts_with("  /restart-dev"), "{lines:?}");
-        assert!(lines[19].starts_with("  /welcome-dev"), "{lines:?}");
-        assert!(lines[20].starts_with("  /exit"), "{lines:?}");
+        assert!(lines[11].starts_with("  /clear") && lines[12].starts_with("  /memory"), "{lines:?}");
+        assert!(lines[13].starts_with("  /think"), "{lines:?}");
+        assert!(lines[14].starts_with("  /skills"), "{lines:?}");
+        assert!(lines[15].starts_with("  /skill ") && lines[15].contains("baixa uma skill"), "{lines:?}");
+        assert!(lines[16].starts_with("  /openrouter"), "{lines:?}");
+        assert!(lines[17].starts_with("  /status"), "{lines:?}");
+        assert!(lines[18].starts_with("  /undo"), "{lines:?}");
+        assert!(lines[19].starts_with("  /restart-dev"), "{lines:?}");
+        assert!(lines[20].starts_with("  /welcome-dev"), "{lines:?}");
+        assert!(lines[21].starts_with("  /exit"), "{lines:?}");
         assert!(lines.last().unwrap().contains("tab completa · enter executa"));
     }
 

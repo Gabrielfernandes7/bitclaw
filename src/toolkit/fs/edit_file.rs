@@ -50,7 +50,10 @@ fn edit_file(root: &Path, args: &Value, approver: &dyn Approver) -> Result<Outco
     }
     let path = resolve(root, rel)?;
     if !path.is_file() {
-        return Err("arquivo não existe (edit_file só altera arquivos existentes; use create_file para criar)".into());
+        return Err(format!(
+            "arquivo não existe (edit_file só altera arquivos existentes; use create_file para criar).{}",
+            super::walk::same_name_hint(root, rel)
+        ));
     }
 
     let content = fs::read_to_string(&path).map_err(|e| e.to_string())?;

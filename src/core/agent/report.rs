@@ -4,6 +4,7 @@ use super::model::Chunk;
 use crate::core::context::Trim;
 use crate::core::tool::Outcome;
 use serde_json::Value;
+use std::time::Duration;
 
 // Recebe sinais de progresso do loop, para a interface mostrar que o modelo está trabalhando.
 pub trait Progress {
@@ -47,6 +48,90 @@ pub struct Action {
     pub mutates: bool,
 }
 
+// Medidas de um turno: quanto o modelo trabalhou e quanto o harness fez sem ele. São a linha de base
+// para comparar mudanças (ver docs/AVALIACAO.md); medir não muda o comportamento do turno.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TurnStats {
+    // Chamadas ao modelo, contando a nova tentativa de uma resposta vazia e a resposta final sem ferramentas.
+    pub model_calls: usize,
+    // Tokens de entrada e de saída somados, nas chamadas em que o provedor informou.
+    pub prompt_tokens: u64,
+    pub output_tokens: u64,
+    // A maior entrada de uma chamada: quanto o histórico chegou a pesar no turno.
+    pub peak_prompt_tokens: u64,
+    // Tempo esperando o modelo e tempo total do turno.
+    pub model_time: Duration,
+    pub elapsed: Duration,
+    // Chamadas de ferramenta que o modelo pediu, rodando ou não.
+    pub tool_calls: usize,
+    // Leituras repetidas que não rodaram de novo.
+    pub suppressed: usize,
+    // Chamadas barradas antes de rodar: alteração já feita no turno, ferramenta fora da fase de exploração.
+    pub blocked: usize,
+    // Chamadas que o modelo escreveu como texto e o harness reconheceu.
+    pub from_text: usize,
+    // Leituras com argumento consertado pela ferramenta antes de rodar (`Tool::repair`).
+    pub repaired: usize,
+    // Respostas vazias pedidas de novo.
+    pub empty_retries: usize,
+    // Chamadas que falharam: argumentos fora do schema, ferramenta que não existe, falha da própria ferramenta.
+    pub arg_errors: usize,
+    pub unknown_tools: usize,
+    pub tool_errors: usize,
+    // Verificações automáticas que acharam problema numa alteração.
+    pub verify_failures: usize,
+    // Resultados idênticos a um que já estava no histórico, trocados por uma referência curta.
+    pub deduplicated: usize,
+    // Trabalho feito pelo harness, sem o modelo: caracteres anexados à tarefa pela recuperação, skills
+    // anexadas pelo nome e caracteres da memória da sessão.
+    pub retrieval_chars: usize,
+    pub skills_attached: usize,
+    pub memory_chars: usize,
+}
+
+impl TurnStats {
+    pub(super) fn add_tokens(&mut self, prompt: Option<u64>, output: Option<u64>) {
+        if let Some(p) = prompt {
+            self.prompt_tokens += p;
+            self.peak_prompt_tokens = self.peak_prompt_tokens.max(p);
+        }
+        self.output_tokens += output.unwrap_or(0);
+    }
+
+    // Falhas de chamada, de qualquer tipo.
+    pub fn errors(&self) -> usize {
+        self.arg_errors + self.unknown_tools + self.tool_errors
+    }
+
+    // Uma linha `chave=valor`, estável, para o terminal e para `scripts/eval.sh` lerem.
+    pub fn line(&self) -> String {
+        format!(
+            "[métricas] modelo={} tok_in={} tok_out={} pico={} ferramentas={} repetidas={} barradas={} texto={} reparadas={} vazias={} \
+             erro_args={} erro_nome={} erro_ferr={} verif={} dedup={} recup={} skills={} memoria={} seg={:.1} seg_modelo={:.1}",
+            self.model_calls,
+            self.prompt_tokens,
+            self.output_tokens,
+            self.peak_prompt_tokens,
+            self.tool_calls,
+            self.suppressed,
+            self.blocked,
+            self.from_text,
+            self.repaired,
+            self.empty_retries,
+            self.arg_errors,
+            self.unknown_tools,
+            self.tool_errors,
+            self.verify_failures,
+            self.deduplicated,
+            self.retrieval_chars,
+            self.skills_attached,
+            self.memory_chars,
+            self.elapsed.as_secs_f64(),
+            self.model_time.as_secs_f64(),
+        )
+    }
+}
+
 // Registro do turno. O texto do modelo é só uma parte; as ações são o que o programa executou.
 #[derive(Default)]
 pub struct TurnReport {
@@ -57,6 +142,7 @@ pub struct TurnReport {
     pub trims: Vec<Trim>,
     // Avisos sobre o turno, preenchidos pelos `TurnHook` da sessão depois que ele termina.
     pub warnings: Vec<String>,
+    pub stats: TurnStats,
 }
 
 impl TurnReport {

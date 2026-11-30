@@ -223,6 +223,7 @@ impl App {
             lines.push(note(&t.summary()));
         }
         if std::env::var_os("BITCLAW_STATS").is_some() {
+            lines.push(note(&report.stats.line()));
             let usage = report.tool_usage_line();
             if !usage.is_empty() {
                 lines.push(note(&usage));

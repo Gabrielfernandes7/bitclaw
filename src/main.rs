@@ -369,7 +369,17 @@ fn build_session(cfg: &AgentConfig, client: Box<dyn ChatModel>, approver: Box<dy
     let tools = if plan { tools.read_only() } else { tools };
     // Cada decisão sobre alteração ou script fica registrada em `.bitclaw/approvals.jsonl`.
     let approver: Box<dyn Approver> = Box::new(app::receipts::Recorded::new(approver, root, auto_yes));
-    let builder = Session::builder(cfg).model(client).approver(approver).tools(tools).hook(Box::new(toolkit::claims::FileClaims)).retriever(Box::new(toolkit::fs::SymbolIndex::default())).root(root);
+    let builder = Session::builder(cfg).model(client).approver(approver).tools(tools).hook(Box::new(toolkit::claims::FileClaims)).root(root);
+    // Pistas anexadas à tarefa antes do turno (`retrieval` no TOML; sem a chave, só o índice de símbolos).
+    let retrieval = match &cfg.retrieval {
+        Some(names) => toolkit::retriever_from_names(names),
+        None => toolkit::retriever_from_names(toolkit::DEFAULT_RETRIEVAL),
+    }
+    .map_err(|e| format!("configuração: {e}"))?;
+    let builder = match retrieval {
+        Some(r) => builder.retriever(r),
+        None => builder,
+    };
     let builder = builder.persona(persona.unwrap_or(""));
     let builder = if cfg.limits.verify { builder.verifier(Box::new(toolkit::verify::ProjectCheck)) } else { builder };
     builder.build()

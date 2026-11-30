@@ -125,6 +125,14 @@ pub trait Tool {
         false
     }
 
+    // Conserta, antes de rodar, um argumento que tem uma única correção óbvia (ex.: um caminho que não
+    // existe e um só arquivo do projeto com aquele nome). Devolve os argumentos corrigidos e uma nota para
+    // o modelo; o agente só usa isto em chamadas que não alteram nada, e registra a chamada corrigida.
+    // Sem declarar, nada é consertado.
+    fn repair(&self, _ctx: &ToolContext, _args: &Value) -> Option<(Value, String)> {
+        None
+    }
+
     fn run(&self, ctx: &ToolContext, args: &Value) -> Outcome;
 }
 
