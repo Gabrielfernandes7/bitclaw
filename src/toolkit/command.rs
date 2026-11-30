@@ -7,7 +7,8 @@
 //!   Os caminhos passam pelo `sandbox::resolve`.
 //! - **Alteração** (`git add`, `git commit`, `cargo test`...): mostra o comando e pede aprovação. Nem
 //!   `--yes` concede, porque `cargo test` roda código do projeto.
-//! - **Recusado**: qualquer outro programa. A mensagem manda criar um script e usar `run_script`.
+//! - **Recusado**: qualquer outro programa. Para ler trechos e buscar, use `sed -n 'N,Mp'` e `grep -n`, que
+//!   estão liberados; comando que escreve precisa de script (`run_script`).
 //!
 //! A execução (ambiente reduzido, prazo, saída limitada) é a mesma do `run_script`.
 
@@ -19,7 +20,7 @@ use std::path::Path;
 use std::process::Command;
 
 // Programas só de leitura, com qualquer argumento que não seja uma opção recusada.
-const READ_PROGRAMS: &[&str] = &["ls", "pwd", "wc", "head", "tail", "cat"];
+const READ_PROGRAMS: &[&str] = &["ls", "pwd", "wc", "head", "tail", "cat", "grep"];
 // `git`: o subcomando é sempre o primeiro argumento (nada de `git -c ...`).
 const GIT_READ: &[&str] = &["status", "diff", "log", "show", "blame", "rev-parse", "ls-files"];
 const GIT_MUTATING: &[&str] = &["add", "commit"];
@@ -35,10 +36,19 @@ pub enum Class {
     Mutating,
 }
 
+// `N` ou `N,M` seguido de `p`: o único script de sed liberado.
+fn is_line_range(script: &str) -> bool {
+    let Some(body) = script.strip_suffix('p') else { return false };
+    let numbers: Vec<&str> = body.split(',').collect();
+    (1..=2).contains(&numbers.len())
+        && numbers.iter().all(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+}
+
 fn denied(program: &str) -> String {
     format!(
         "'{program}' não está liberado. Liberados: {}, git ({}), cargo ({}). \
-         Para outro comando, crie um script com create_file e rode com run_script",
+         Para ler um trecho use sed -n 'N,Mp' arquivo; para buscar use grep -n termo pasta. \
+         Para outro comando que escreve, crie um script com create_file e rode com run_script",
         READ_PROGRAMS.join(", "),
         [GIT_READ, GIT_MUTATING].concat().join(", "),
         CARGO_MUTATING.join(", "),
@@ -60,6 +70,20 @@ fn class_of(program: &str, args: &[String]) -> Result<Class, String> {
         p if READ_PROGRAMS.contains(&p) => {
             if p == "tail" && args.iter().any(|a| a == "-f" || a == "-F") {
                 return Err("tail -f nunca termina; leia o fim do arquivo sem -f".into());
+            }
+            Class::Read
+        }
+        // `sed -n 'N,Mp'`: só imprime linhas. Qualquer outra opção (-i, -f, e...) ou script é recusado.
+        "sed" => {
+            let script = match args {
+                [flag, script, ..] if flag == "-n" => script,
+                _ => return Err("sed só lê trechos: sed -n 'N,Mp' arquivo".into()),
+            };
+            if !is_line_range(script) {
+                return Err(format!("sed só imprime um intervalo de linhas, como '120,140p'; '{script}' não é isso"));
+            }
+            if args[1..].iter().any(|a| a.starts_with('-')) {
+                return Err("sed não aceita opções além de -n".into());
             }
             Class::Read
         }
@@ -112,8 +136,9 @@ impl Tool for RunCommand {
     fn spec(&self) -> ToolSpec {
         ToolSpec::new(
             "run_command",
-            "Roda um programa conhecido na pasta do projeto, sem shell. 'program' é só o nome (git, cargo, ls, wc, head, tail, cat, pwd) \
-             e 'args' é a lista de argumentos, um texto por item. Leitura (git status, git diff, ls) roda direto; \
+            "Roda um programa conhecido na pasta do projeto, sem shell. 'program' é só o nome (git, cargo, ls, wc, head, tail, cat, pwd, grep, sed) \
+             e 'args' é a lista de argumentos, um texto por item. Para ler um trecho de arquivo: sed com -n e 'N,Mp' \
+             (ex.: [\"-n\", \"120,140p\", \"arquivo.rs\"]). Para buscar: grep -n termo pasta. Leitura (git status, git diff, ls) roda direto; \
              alteração (git add, git commit, cargo test) pede a confirmação do usuário. Não use ; && | > nem $(): não funcionam. \
              Comandos interativos não funcionam.",
             json!({
@@ -253,7 +278,28 @@ mod tests {
             assert!(class(&r, program, &args).is_err(), "{program} {args:?} deveria ser recusado");
         }
         let e = class(&r, "rm", &["x"]).unwrap_err();
-        assert!(e.contains("run_script"), "{e}");
+        assert!(e.contains("sed -n"), "{e}");
+    }
+
+    #[test]
+    fn sed_reads_only_line_ranges() {
+        let r = project("sed-ranges");
+        assert_eq!(class(&r, "sed", &["-n", "120,140p", "src/a.rs"]), Ok(Class::Read));
+        assert_eq!(class(&r, "sed", &["-n", "7p", "a.txt"]), Ok(Class::Read));
+        assert!(class(&r, "sed", &["-i", "1,5p", "a.txt"]).is_err());
+        assert!(class(&r, "sed", &["-n", "1,5d", "a.txt"]).is_err());
+        assert!(class(&r, "sed", &["-n", "1w x.txt", "a.txt"]).is_err());
+        assert!(class(&r, "sed", &["-n", "1,2,3p", "a.txt"]).is_err());
+        assert!(class(&r, "sed", &["-n", "1p", "-i", "a.txt"]).is_err());
+        assert!(class(&r, "sed", &["1p", "a.txt"]).is_err());
+        assert!(class(&r, "sed", &["-n", "1p", "/etc/passwd"]).is_err());
+    }
+
+    #[test]
+    fn grep_is_a_read_inside_the_project() {
+        let r = project("grep-read");
+        assert_eq!(class(&r, "grep", &["-n", "fn run", "src"]), Ok(Class::Read));
+        assert!(class(&r, "grep", &["-n", "x", "/etc"]).is_err());
     }
 
     #[test]
