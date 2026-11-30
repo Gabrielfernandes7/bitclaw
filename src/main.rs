@@ -238,8 +238,9 @@ fn run() -> Result<(), String> {
         }
         _ => {}
     }
+    // Fora do cabeçalho da TUI: só o modo simples mostra as ignoradas.
     if !ignored.is_empty() {
-        info.push(format!("ignoradas: {}", ignored.join(", ")));
+        skill_info.push(format!("ignoradas: {}", ignored.join(", ")));
     }
     let skill_lines = skills::summary(&skills);
     // Skills desligadas no painel `/skills`: a interface e a sessão do agente compartilham este conjunto.
