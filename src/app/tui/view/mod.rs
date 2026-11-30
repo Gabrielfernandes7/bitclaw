@@ -97,9 +97,12 @@ pub(in crate::app::tui) fn mascot_size(settings: &Settings) -> (u16, u16) {
     if settings.cells { (brand::cell_width(), brand::CELL_ROWS) } else { (brand::WIDTH, MASCOT_ROWS) }
 }
 
-// Onde o mascote fica dentro da área fixa. Em janelas estreitas ele some e só sobra o status.
+// Largura mínima da janela para o mascote ao lado do texto. Abaixo disso o texto do modelo não cabe ao lado dele.
+const MASCOT_MIN_WIDTH: u16 = 80;
+
+// Onde o mascote fica dentro da área fixa. Em janelas estreitas ele some inteiro e só sobra o status.
 pub(in crate::app::tui) fn mascot_rect(area: Rect, (w, h): (u16, u16)) -> Option<Rect> {
-    (area.width >= w + 2 + 12 && area.height >= h).then(|| Rect::new(area.x, area.y, w, h))
+    (area.width >= MASCOT_MIN_WIDTH.max(w + 2 + 12) && area.height >= h).then(|| Rect::new(area.x, area.y, w, h))
 }
 
 // Linhas da abertura (a folga e o mascote com o nome, o projeto e o modelo ao lado). São as primeiras

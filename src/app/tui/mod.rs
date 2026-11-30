@@ -1272,6 +1272,8 @@ mod tests {
         let rect = mascot_rect(Rect::new(0, 7, 80, MASCOT_ROWS), size).unwrap();
         assert_eq!((rect.width, rect.height), (brand::WIDTH, MASCOT_ROWS));
         assert_eq!(mascot_rect(Rect::new(0, 0, 20, MASCOT_ROWS), size), None);
+        assert_eq!(mascot_rect(Rect::new(0, 0, 79, MASCOT_ROWS), size), None, "abaixo de 80 colunas o mascote some");
+        assert!(mascot_rect(Rect::new(0, 0, 80, MASCOT_ROWS), size).is_some());
     }
 
     #[test]
@@ -1337,14 +1339,14 @@ mod tests {
         assert!(banner_text(&s).contains("janela 32768 tok"));
     }
     // O mascote sai inteiro (3 linhas × 10 colunas) em vários tamanhos de terminal, com o texto começando
-    // depois dele; abaixo de 24 colunas ele some e o texto fica. Desenha a tela toda, como no programa.
+    // depois dele; abaixo de 80 colunas ele some e o texto fica. Desenha a tela toda, como no programa.
     #[test]
     fn the_mascot_is_drawn_whole_at_every_terminal_size() {
         let mut settings = settings(false);
         settings.info = vec!["Projeto (ClawBit) /Users/alguem/Documents/Pessoal/ClawBit".into()];
         settings.details = "4.0B · nvfp4".into();
         let crab = brand::crab();
-        for (w, h) in [(80u16, 24u16), (100, 30), (120, 40), (40, 12), (30, 10), (24, 8), (23, 8)] {
+        for (w, h) in [(80u16, 24u16), (100, 30), (120, 40), (79, 24), (60, 20), (40, 12), (24, 8), (23, 8)] {
             let mut t = Transcript::default();
             let (banner, drawn) = banner_lines(&settings, &SessionStats::new(), mascot_for(None), w);
             t.push(banner.into_iter().map(|l| print::clip_line(l, usize::from(w))).collect());
@@ -1355,7 +1357,7 @@ mod tests {
             terminal.draw(|f| { draw(f, &view); }).unwrap();
             let b = terminal.backend().buffer().clone();
             let row = |y: u16| (0..w).map(|x| b[(x, y)].symbol().to_string()).collect::<String>();
-            if w < brand::WIDTH + 2 + 12 {
+            if w < 80 {
                 assert!(!drawn && !(0..h).any(|y| row(y).contains('█')), "{w}x{h}: sem espaço, sem mascote");
                 continue;
             }
