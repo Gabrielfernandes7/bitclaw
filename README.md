@@ -78,6 +78,7 @@ cargo run -- --config meu-agente.toml
 name = "BitClaw"
 system_prompt = "Você é ..."
 tools = ["list_dir", "read_file", "edit_file", "create_file", "delete_file"]
+retrieval = ["symbols"]  # opcional: pistas anexadas à tarefa (symbols, bm25, mentions); [] desliga
 
 [model]
 name = "nemotron-3-nano:4b-mlx"
@@ -91,11 +92,19 @@ temperature = 0.1
 max_steps = 8
 max_consecutive_failures = 2
 reserve_output_tokens = 2048
+
+[memory]              # opcional: memória da sessão (desligada por padrão)
+note = false          # anexa o que saiu da conversa: lido, alterado, falhou, onde o turno parou
+dedup = false         # leitura idêntica a uma que está no histórico volta como referência curta
 ```
 
 Campos desconhecidos, ferramentas inexistentes ou repetidas e valores incoerentes (ex.: `context_window` menor que `reserve_output_tokens`) são erros com mensagem clara. `--model` e `--url` sobrescrevem o arquivo.
 
-O core só conhece `[model]` e `[limits]`; `url` e `temperature` pertencem à seção do provedor (`[ollama]`). O formato antigo (`url`, `temperature` e `num_ctx` dentro de `[model]`) ainda é lido; `url` e `temperature` geram um aviso.
+**Recuperação antes do turno.** `retrieval` lista o que o harness procura sozinho e anexa à tarefa, sem o modelo pedir: `symbols` (declarações cujo nome casa com o pedido, o padrão), `bm25` (trechos do conteúdo, por BM25, com tradução de termos comuns do português) e `mentions` (arquivos citados no pedido, conferidos no disco: existe, ou onde está). As medições estão em [`docs/MEMORIA.md`](docs/MEMORIA.md).
+
+**Memória da sessão.** A sessão sempre registra o que as ferramentas confirmaram (lido, alterado, falhou, recusado) e por que um turno parou; `/memory` mostra. Com `[memory] note`, a tarefa seguinte recebe só o que a conversa não mostra mais (resultados que saíram com turnos descartados, um turno que falhou no meio). Não guarda conteúdo de arquivo e some com a sessão.
+
+O core só conhece `[model]`, `[limits]` e `[memory]`; `url` e `temperature` pertencem à seção do provedor (`[ollama]`). O formato antigo (`url`, `temperature` e `num_ctx` dentro de `[model]`) ainda é lido; `url` e `temperature` geram um aviso.
 
 ### Usar o OpenRouter
 
@@ -167,13 +176,20 @@ Digite a tarefa em linguagem natural e pressione Enter. O BitClaw abre em tela c
 | Ctrl+C no editor | Limpa o editor; com o editor vazio, encerra. Ctrl+D com o editor vazio também encerra. |
 | ↑ / ↓ no editor | Recupera tarefas anteriores, como no shell. Depois da última, volta ao texto que estava digitado. Com o menu `/` aberto, escolhem o comando. |
 | `s` / `n` num pedido de aprovação | Aplica ou recusa a alteração. Enter e Esc recusam. |
+| Ctrl+K | Abre a paleta: busca difusa (`mdl` acha `/model`, sem acento acha com acento) entre os comandos e as ações de tecla, cada uma com o atalho ao lado. Enter executa, Tab põe o comando no editor para completar o argumento, Esc fecha. |
+| Ctrl+N / Ctrl+P | Pulam para o próximo e o anterior bloco de alteração (`-`/`+`) das prévias na conversa; o rodapé diz qual (`alteração 2 de 5`). Valem com uma decisão pendente. |
 
 Digite `/` para abrir o menu de comandos. Setas escolhem, Tab completa, Enter executa e Esc fecha.
 
-- `/clear`: limpa a tela e apaga o histórico da conversa, como no Claude Code. O prompt do sistema é mantido.
+- `/clear`: limpa a tela e apaga o histórico da conversa e a memória da sessão, como no Claude Code. O prompt do sistema é mantido.
+- `/memory` (ou `/memoria`): o que as ferramentas leram, alteraram ou falharam nesta sessão, turno a turno.
 - Comandos e o subcomando de `/model` (`load`, `show`) aparecem destacados em azul no editor.
 - Rolar a conversa: roda do mouse ou trackpad, PageUp/PageDown (fn+↑/↓ no Mac), Shift+↑/↓ linha a linha, Ctrl+Home e Ctrl+End para o começo e o fim. Rolada para cima, o que chega não a move, e um aviso diz quantas linhas há abaixo. Enviar uma tarefa volta ao fim.
 - Copiar: arraste na conversa para selecionar (o trecho fica em destaque) e solte para copiar; o rodapé confirma com "copiado". A cópia usa `pbcopy` (macOS), `wl-copy` ou `xclip` e, sem nenhum deles, a sequência OSC 52 do terminal. Ctrl+C com algo selecionado copia de novo em vez de interromper. Com `--no-mouse`, o mouse volta para o terminal (seleção nativa), e a conversa rola só pelo teclado.
+- Barra de estado em três zonas: à esquerda o modo em vídeo reverso (`NORMAL`, `AUTOMÁTICO` com `--yes`, `PLANO`); no meio modelo, esforço e contexto; à direita os atalhos que valem agora (com uma decisão pendente, como percorrer as alterações).
+- Recibo no fim do turno, numa linha: o que as ferramentas fizeram de fato (`2 arquivos alterados · 1 recusada · 14 s · 1,2k tokens · /undo desfaz`), não o que o modelo disse. `/undo` só aparece quando há arquivo para desfazer.
+- `/notify [on|off]` (ou `BITCLAW_NOTIFY=1` ao abrir): com a janela fora de foco, aprovação pendente e fim de tarefa avisam pelo terminal: notificação do sistema (OSC 9) no iTerm2, WezTerm, Ghostty e kitty, e o sino no Terminal.app. Desligado por padrão.
+- Diff por palavra: numa linha trocada, o trecho exato que mudou fica em vídeo reverso dentro do `-` e do `+`. Linha reescrita quase toda fica só com a cor.
 - Redimensionar a janela reflui a conversa na nova largura.
 - O cabeçalho (mascote, nome, projeto e modelo) é a primeira coisa da conversa e rola junto com ela. Ao abrir, o mascote faz um dos números (pisca, olha para os lados e estala as pinças) ali mesmo; quando acaba, ou na primeira tecla, ele para. Os painéis (`/status`, `/model`, `/skills`, `/effort`) abrem embaixo, no lugar do editor, com a conversa visível acima.
 - Limitação do modo inline: se você redimensionar a janela, o terminal reflui as linhas já desenhadas, e uma cópia antiga e quebrada da área de baixo pode ficar no histórico. A conversa em si não é afetada.
@@ -226,7 +242,7 @@ Ao fim de cada tarefa, o programa lista as ações executadas: `✓` (feita), `�
 
 ## Contexto
 
-O histórico da conversa tem orçamento. Quando ele excede a janela (`context_window` = 32768 tokens no agente padrão e 16384 sem configuração, com 2048 reservados para a resposta), o programa primeiro troca resultados antigos de ferramenta por um marcador curto (os já superados por uma leitura ou edição posterior do mesmo caminho vão primeiro) e, se ainda não bastar, descarta os turnos mais antigos inteiros. Cada ajuste aparece no terminal. Com `BITCLAW_STATS=1`, cada turno mostra quantos caracteres cada ferramenta devolveu ao modelo. O prompt do sistema e o turno atual nunca são descartados. Se o próprio turno atual não couber, a tarefa é recusada com erro.
+O histórico da conversa tem orçamento. Quando ele excede a janela (`context_window` = 32768 tokens no agente padrão e 16384 sem configuração, com 2048 reservados para a resposta), o programa primeiro troca resultados antigos de ferramenta por um marcador curto (os já superados por uma leitura ou edição posterior do mesmo caminho vão primeiro) e, se ainda não bastar, descarta os turnos mais antigos inteiros. Cada ajuste aparece no terminal. Com `BITCLAW_STATS=1`, cada turno mostra uma linha `[métricas]` (chamadas ao modelo, tokens de entrada e saída, maior entrada, chamadas de ferramenta, repetidas, barradas, reconhecidas no texto, consertadas, erros por tipo, trabalho do harness e tempos) e quantos caracteres cada ferramenta devolveu ao modelo. O prompt do sistema e o turno atual nunca são descartados. Se o próprio turno atual não couber, a tarefa é recusada com erro.
 
 ## Avaliação com modelos reais
 
@@ -236,7 +252,16 @@ scripts/eval.sh nemotron-3-nano:4b-mlx   # um ou mais modelos
 REPEATS=5 scripts/eval.sh ...            # repetições (padrão: 3)
 ```
 
-O script roda cinco tarefas fixas (criar `.txt`, criar `.py`, editar, ler e responder, não alterar nada). Cada tarefa roda num projeto novo, e o resultado é verificado no disco, não pelo texto do modelo.
+Há três conjuntos: `TASK_SET=treino` (padrão), `TASK_SET=teste` (só para decidir se uma mudança fica) e `TASK_SET=memoria` (várias mensagens na mesma sessão). Cada tarefa roda num projeto novo, e o resultado é verificado no disco, não pelo texto do modelo. Além de passou/falhou, cada execução traz as chamadas de ferramenta contra o mínimo da tarefa, leituras repetidas, erros de argumento, tokens, a maior entrada e a memória do modelo no `ollama ps`; o fim mostra um resumo por modelo.
+
+```sh
+OUT=antes.tsv scripts/eval.sh ...        # guarda uma linha por execução
+BIN=/caminho/bitclaw scripts/eval.sh ... # usa um binário já compilado (sem cargo build)
+scripts/eval_compare.sh antes.tsv depois.tsv
+cargo run --release --example retrieval_eval   # recuperação sem modelo: acerto, MRR, pistas indevidas, tempo
+```
+
+Critérios e regras de treino e teste: [`docs/AVALIACAO.md`](docs/AVALIACAO.md).
 
 ## Testes
 
@@ -279,7 +304,7 @@ O `curl` do `install.sh` e a consulta do `bitclaw update` não usam credenciais:
 |---|---|
 | `src/main.rs` | Binário: lê a configuração, monta a sessão e abre a interface de terminal ou o modo simples. |
 | `src/lib.rs` | Biblioteca: expõe `core`, `toolkit` e `adapters`. |
-| `src/core/` | O agente, sem rede, sem terminal e sem provedor. `agent/` (laço, detector de repetição, chamadas escritas como texto, gancho pós-turno), `tool/` (`Tool`, `Registry`, `Approver`), `session.rs`, `config.rs`, `context.rs`, `retrieve.rs` (trechos sugeridos antes do turno), `skill.rs`, `sandbox.rs`, `models.rs`, `options.rs`. |
+| `src/core/` | O agente, sem rede, sem terminal e sem provedor. `agent/` (laço, detector de repetição, chamadas escritas como texto, gancho pós-turno), `tool/` (`Tool`, `Registry`, `Approver`), `session.rs`, `config.rs`, `context.rs`, `memory.rs` (memória operacional da sessão), `retrieve.rs` (pistas sugeridas antes do turno e `Chain`), `skill.rs`, `sandbox.rs`, `models.rs`, `options.rs`. |
 | `src/toolkit/` | Ferramentas prontas: `fs/` (arquivos), `script.rs` (`run_script`, `run_python`), `command.rs` (`run_command`), `claims.rs` (confere o texto final com as ações), `verify.rs` (roda `cargo check` ou `py_compile` depois de uma alteração). |
 | `src/adapters/` | Provedores de modelo: `ollama/`, `openrouter/` e a leitura de respostas em streaming. |
 | `src/app/` | O BitClaw: escolha do provedor, SOUL, `/init`, instalação de skills, atualização e desinstalação, modo simples (`plain.rs`) e interface de terminal (`tui/`, com ratatui). |
@@ -287,7 +312,8 @@ O `curl` do `install.sh` e a consulta do `bitclaw update` não usam credenciais:
 | `skills/` | Skills de exemplo, cada uma com um `SKILL.md`. |
 | `tests/architecture.rs` | Teste de fronteira: o core não cita adaptadores nem o toolkit. |
 | `examples/legalclaw.rs` | Segundo agente, construído só com a API pública do core. |
-| `scripts/eval.sh` | Avaliação com modelos reais. |
+| `examples/retrieval_eval.rs` | Avaliação da recuperação sem modelo (consultas rotuladas). |
+| `scripts/eval.sh` | Avaliação com modelos reais; `scripts/eval_compare.sh` compara duas rodadas. |
 | `docs/` | Projeto, arquitetura, avaliação, modelos, mascote e identidade visual. |
 | `site/` | Site do projeto (GitHub Pages). |
 

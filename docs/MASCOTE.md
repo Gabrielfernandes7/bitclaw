@@ -11,6 +11,9 @@ Legenda dos mapas: `Y` corpo, `T` pino, `S` pé (preenchidos); `E` olho (buraco)
 
 ## 1. Versão atual (cabeçalho)
 
+Esta é a **identidade oficial em ASCII** (escolhida em 2026-11-30): as próximas versões partem deste desenho,
+e a identidade 3D de `docs/identidade/` não é mais usada.
+
 10 colunas × 3 linhas, mapa 10×6. A grade vem de `assets/bitclaw-crab.svg` (`base_map`, lido uma vez):
 cada retângulo preenchido é um pixel, e um buraco no SVG é um olho. Os pinos e os pés são nomes sobre
 esses mesmos pixels, que os quadros movem por posição.
