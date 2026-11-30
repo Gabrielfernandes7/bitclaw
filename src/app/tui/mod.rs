@@ -356,6 +356,10 @@ fn alert_sequence(term_program: Option<&str>, text: &str) -> String {
 
 // Quanto tempo um aviso curto fica no rodapé.
 const FLASH: Duration = Duration::from_millis(2_500);
+// Espera do laço: curta enquanto algo se mexe (turno, mascote, aviso, instalação de skill) e longa quando
+// parado. Tecla e mouse acordam o laço na hora, então a espera longa não atrasa a digitação.
+const BUSY_POLL: Duration = Duration::from_millis(80);
+const IDLE_POLL: Duration = Duration::from_millis(500);
 
 fn new_editor() -> TextArea<'static> {
     let mut ta = TextArea::default();
@@ -372,6 +376,9 @@ impl App {
         let size = mascot_size(&self.settings);
         self.greeting = mascot_rect(Rect::new(0, 0, width, size.1), size).is_some();
         self.print_header().map_err(|e| e.to_string())?;
+        // Redesenha só quando algo mudou: evento, mudança de estado ou animação em curso. Parado, a tela fica.
+        let mut dirty = true;
+        let mut was_busy = false;
         loop {
             self.animate_greeting().map_err(|e| e.to_string())?;
             self.refresh_banner().map_err(|e| e.to_string())?;
@@ -379,6 +386,13 @@ impl App {
             if self.flash.as_ref().is_some_and(|(at, _)| at.elapsed() >= FLASH) {
                 self.flash = None;
             }
+            let busy = self.work.is_some() || self.flash.is_some() || self.play.is_some() || self.skill_job.is_some();
+            if !(dirty || busy || was_busy) {
+                self.wait_and_handle(IDLE_POLL, &mut dirty)?;
+                continue;
+            }
+            dirty = false;
+            was_busy = busy;
             let size = self.terminal.size().map_err(|e| e.to_string())?;
             self.transcript.layout(size.width);
             let menu = self.menu_matches();
@@ -407,25 +421,35 @@ impl App {
             };
             terminal.draw(|f| *chat_area = draw(f, &view)).map_err(|e| e.to_string())?;
             self.transcript.clamp(usize::from(self.chat_area.height));
-            if event::poll(Duration::from_millis(80)).map_err(|e| e.to_string())? {
-                match event::read().map_err(|e| e.to_string())? {
-                    Event::Key(key) if key.kind != KeyEventKind::Release => {
-                        if self.on_key(key).map_err(|e| e.to_string())? {
-                            return Ok(());
-                        }
-                    }
-                    Event::Mouse(mouse) => self.on_mouse(mouse),
-                    Event::FocusGained => self.focused = Some(true),
-                    Event::FocusLost => self.focused = Some(false),
-                    Event::Paste(text) if self.work.as_ref().is_none_or(|w| w.approval.is_none()) => {
-                        self.editor.insert_str(text.replace("\r\n", "\n").replace('\r', "\n"));
-                    }
-                    // Redimensionar não precisa de nada: o próximo desenho usa a nova largura e reflui a conversa.
-                    _ => {}
-                }
-            }
-            self.drain_events()?;
+            let wait = if busy { BUSY_POLL } else { IDLE_POLL };
+            self.wait_and_handle(wait, &mut dirty)?;
         }
+    }
+
+    // Espera até `wait` por uma tecla, mouse, redimensionamento ou evento do agente; marca `dirty` se algo chegou.
+    fn wait_and_handle(&mut self, wait: Duration, dirty: &mut bool) -> Result<(), String> {
+        if event::poll(wait).map_err(|e| e.to_string())? {
+            *dirty = true;
+            match event::read().map_err(|e| e.to_string())? {
+                Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    if self.on_key(key).map_err(|e| e.to_string())? {
+                        return Ok(());
+                    }
+                }
+                Event::Mouse(mouse) => self.on_mouse(mouse),
+                Event::FocusGained => self.focused = Some(true),
+                Event::FocusLost => self.focused = Some(false),
+                Event::Paste(text) if self.work.as_ref().is_none_or(|w| w.approval.is_none()) => {
+                    self.editor.insert_str(text.replace("\r\n", "\n").replace('\r', "\n"));
+                }
+                // Redimensionar não precisa de nada: o próximo desenho usa a nova largura e reflui a conversa.
+                _ => {}
+            }
+        }
+        if self.drain_events()? {
+            *dirty = true;
+        }
+        Ok(())
     }
 
     // Roda da mouse rola a conversa; arrastar nela seleciona e, ao soltar, copia.
@@ -578,13 +602,16 @@ impl App {
     }
 
     // Aplica os eventos que o agente mandou.
-    fn drain_events(&mut self) -> Result<(), String> {
+    // Devolve se algum evento foi aplicado (a tela precisa ser redesenhada).
+    fn drain_events(&mut self) -> Result<bool, String> {
+        let mut any = false;
         loop {
             let event = match self.events.try_recv() {
                 Ok(e) => e,
-                Err(TryRecvError::Empty) => return Ok(()),
+                Err(TryRecvError::Empty) => return Ok(any),
                 Err(TryRecvError::Disconnected) => return Err("o agente parou inesperadamente".into()),
             };
+            any = true;
             // Um bloco de passos fecha quando chega algo que não é mais um passo da mesma sequência.
             if !matches!(event, UiEvent::Activity(_) | UiEvent::Chunk { .. } | UiEvent::Usage(_) | UiEvent::Step { .. }) {
                 self.flush_group()?;
