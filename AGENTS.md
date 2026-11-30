@@ -53,10 +53,16 @@ Subcomandos `bitclaw openrouter [status|logout]`, `bitclaw update`, `bitclaw uni
 - **Anotação pode depender da chamada.** `Tool::call_annotations(args)` e `per_call_annotations()`: `run_command` é só leitura para `git status` e alteradora para `git commit`. No modo Plan ela continua visível e cada chamada é julgada. O agente usa `Registry::mutates_call`/`idempotent_call`, não os métodos por nome.
 - **Prévia tem tipo.** `Preview::new` é uma alteração; `Preview::removal` é uma remoção e nunca entra em aprovação em lote. O tipo não vem do título.
 - **Skills instaladas carregam só com digest aprovado.** `/skill install` grava o SHA-256 da pasta em `.bitclaw/skills.lock`. Skill cujo conteúdo mudou, ou sem digest, não é carregada, e a lista de ignoradas diz por quê. Skill instalada antes do digest precisa ser apagada e instalada de novo.
+- **Medidas do turno.** `TurnReport::stats` (`TurnStats`) conta chamadas ao modelo, tokens, maior entrada, chamadas de ferramenta (repetidas, barradas, reconhecidas no texto, consertadas), erros por tipo (argumento, nome, ferramenta) e o trabalho do harness (recuperação, skills, memória). `BITCLAW_STATS=1` imprime a linha `[métricas]`, que o `scripts/eval.sh` lê. Medir não muda o turno.
+- **Memória da sessão** (`src/core/memory.rs`): só fatos de ações que rodaram (lido, alterado, falhou, recusado) e por que o turno parou, registrados também quando o turno falha no meio. Nunca guarda conteúdo. `[memory] note` anexa à próxima tarefa só o que saiu da conversa; `[memory] dedup` troca uma leitura idêntica a uma do histórico por uma referência. As duas começam desligadas. `/clear` apaga a memória; `/memory` a mostra.
+- **Reparo de argumento.** `Tool::repair` conserta, antes de rodar, um argumento de correção única (hoje: `read_file` com caminho inexistente e um só arquivo com esse nome). O agente só repara chamadas que não alteram, e o relatório guarda a chamada consertada. `edit_file` e `delete_file` só sugerem o caminho.
+- **Recuperação configurável.** `retrieval = [...]` no TOML (`symbols`, `bm25`, `mentions`; `toolkit::retriever_from_names`). Sem a chave, `symbols`. As palavras vazias de `src/toolkit/fs/index.rs` valem para `symbols` e `bm25`.
 - **Recibos de aprovação** ficam em `.bitclaw/approvals.jsonl`: tipo, título, decisão e quem decidiu. Aprovação em lote (`a`) aparece como do usuário.
 - **`/undo` desfaz o último turno com alterações** a partir de `.bitclaw/undo.jsonl`. Só mexe em arquivo que ainda está como o turno deixou. Não desfaz criação de pasta, nem o `/init`. No modo simples (sem terminal) não há `/undo`.
 - **SOUL.md** é quem o agente é para a pessoa, não fato do projeto. O de `.bitclaw/SOUL.md` vale mais que o de `~/.config/bitclaw/SOUL.md`. É montado por molde (sem modelo) e só vale na próxima abertura.
 - **Estado global** fica em `~/.config/bitclaw/` (ou `$XDG_CONFIG_HOME/bitclaw`): o cache do aviso de versão e a marca da tela de boas-vindas. `projects` é o registro dos projetos onde o BitClaw rodou (só caminhos; `src/app/projects.rs`), para `uninstall --purge` achar as pastas `.bitclaw/`. O resto continua em `.bitclaw/` do projeto. `uninstall` apaga o binário, o estado global e os restos de instalação; `--purge` apaga também as `.bitclaw/` dos projetos, e só um diretório de verdade com esse nome, nunca um link.
+- **Recibo do turno** (`print::receipt`): conta só o que as ações confirmam (arquivos distintos pelo `path`, pastas, comandos, recusas e falhas), mais tempo e tokens de `TurnStats`. `/undo desfaz` aparece só com arquivo alterado.
+- **Avisos fora da janela**: `/notify` ou `BITCLAW_NOTIFY=1`, desligados por padrão. A TUI liga o relato de foco do terminal; sem foco (ou sem o terminal informar), aprovação pendente e fim de tarefa mandam OSC 9, ou BEL no Terminal.app.
 - **Arte de terminal** segue `docs/identidade/ARTE-TERMINAL.md`: uma cor por desenho, olho como buraco, só caracteres de largura 1, a grade num SVG em `assets/`.
 - **Mascote.** A arte vem de `assets/bitclaw-crab.svg`, a fonte única. Em terminais gráficos (como iTerm2 no macOS), o SVG é rasterizado diretamente em RGBA e exibido via protocolo gráfico nativo; em terminais sem suporte a imagens (como Terminal.app) ou em modo texto, há fallback com meios-blocos.
 
@@ -74,14 +80,16 @@ Subcomandos `bitclaw openrouter [status|logout]`, `bitclaw update`, `bitclaw uni
 - `src/core/`: o agente, sem rede, sem terminal e sem provedor.
   - `src/core/agent/`: `turn.rs` (laço modelo → ferramentas → modelo), `guard.rs` (detector de laço), `text_calls.rs` (chamadas escritas como texto), `hook.rs` (gancho pós-turno), `model.rs` (contrato `ChatModel`), `report.rs` (`TurnReport` e `Progress`).
   - `src/core/tool/`: contrato `Tool` com `Annotations`, `Registry` (inclui `read_only()` para o modo Plan) e `Approver` com `Preview` tipada.
-  - `src/core/session.rs`: sessão de um agente, a API pública do core.
+  - `src/core/session.rs`: sessão de um agente, a API pública do core. Registra cada ferramenta que rodou na memória (`Recorder`).
+  - `src/core/memory.rs`: memória operacional da sessão (`WorkMemory`).
+  - `src/core/retrieve.rs`: contrato `Retriever` e `Chain`.
   - `src/core/config.rs`: configuração de um agente, lida de TOML.
   - `src/core/context.rs`: mantém o histórico dentro do orçamento da janela do modelo.
   - `src/core/skill.rs`: skills, instruções em pastas com `SKILL.md`, carregadas sob demanda pela ferramenta `load_skill`.
   - `src/core/sandbox.rs`: resolve caminhos dentro da pasta do projeto (recusa absolutos, `..` e symlinks que saem dela).
   - `src/core/models.rs`, `src/core/options.rs`: modelos e capacidades; opções de geração que a interface muda.
 - `src/toolkit/`: ferramentas prontas, opcionais.
-  - `src/toolkit/fs/`: `list_dir`, `read_file`, `grep_files`, `find_files`, `edit_file`, `create_file`, `create_dir` e `delete_file`. `backup.rs` guarda o conteúdo anterior em `.bitclaw/backup`; `journal.rs` é o diário do `/undo`.
+  - `src/toolkit/fs/`: `list_dir`, `read_file`, `grep_files`, `find_files`, `edit_file`, `create_file`, `create_dir` e `delete_file`. `backup.rs` guarda o conteúdo anterior em `.bitclaw/backup`; `journal.rs` é o diário do `/undo`. Recuperadores: `index.rs` (`SymbolIndex`), `bm25.rs` (`Bm25Index`), `mentions.rs` (`FileMentions`).
   - `src/toolkit/script.rs`: `run_script`, com aprovação, prazo, saída limitada e ambiente reduzido. `run_process` é a execução comum.
   - `src/toolkit/command.rs`: `run_command`, programas conhecidos sem shell. `classify` põe cada chamada em Leitura, Alteração ou Recusada.
   - `src/toolkit/claims.rs`: confere se o texto final diz que criou, alterou ou removeu algo que as ações não confirmam.
@@ -99,11 +107,12 @@ Subcomandos `bitclaw openrouter [status|logout]`, `bitclaw update`, `bitclaw uni
   - `src/app/plain.rs`: modo simples, uma tarefa por linha, texto puro.
   - `src/app/tui/`: interface de terminal com ratatui.
     - `brand.rs`: mascote (lido do SVG) e os textos de aviso.
-    - `commands.rs`: comandos com `/` e o menu que os lista.
+    - `commands.rs`: comandos com `/`, o menu que os lista e a busca difusa (`fuzzy_score`) da paleta.
+    - `diff.rs`: linhas da prévia de alteração, com o diff por palavra e o início de cada bloco, que a conversa guarda para `ctrl+n`/`ctrl+p`.
     - `input.rs`: teclas, painéis e despacho dos comandos.
     - `worker.rs`: ponte com a sessão, que roda numa thread e conversa por canais. Marca o começo de cada turno no diário.
     - `mod.rs`, `transcript.rs`, `steps.rs`, `print.rs`, `markdown.rs`, `mention.rs`, `history.rs`, `clipboard.rs`, `restart.rs`, `theme.rs`: a conversa, os passos, a saída, o Markdown, a menção `@`, o histórico de entradas, a área de transferência, o `/restart-dev` e as cores.
-    - `view/`: desenho dos painéis e da barra de status.
+    - `view/`: desenho dos painéis (inclusive a paleta `ctrl+k`, `palette.rs`) e da barra de estado em zonas (modo, contexto, atalhos).
 
 ## Documentação
 
@@ -112,6 +121,7 @@ Subcomandos `bitclaw openrouter [status|logout]`, `bitclaw update`, `bitclaw uni
 - `docs/CHOICE.md`: escolha: política para o histórico que excede o contexto
 - `docs/AVALIACAO.md`: os sete critérios de avaliação (escolha e argumentos de ferramenta, chamadas desnecessárias, não chamar, sequência, latência e memória, português) e o que o `eval.sh` cobre
 - `docs/MODELOS.md`: modelos para testar e diagnósticos
+- `docs/MEMORIA.md`: memória operacional e recuperação de conhecimento: proposta, o que foi feito por fase e as medições
 - `docs/MASCOTE.md`: mascote do BitClaw: versões e variações
 - `docs/PROJETO.md`: BitClaw — documento de projeto
 - `docs/TEST.md`: pilares do teste
@@ -125,4 +135,6 @@ Subcomandos `bitclaw openrouter [status|logout]`, `bitclaw update`, `bitclaw uni
 
 ## Scripts
 
-- `scripts/eval.sh`: avaliação com modelos reais (Fase 5 de docs/PROJETO.md).
+- `scripts/eval.sh`: avaliação com modelos reais (Fase 5 de docs/PROJETO.md). Conjuntos `treino`, `teste` e `memoria`; `OUT=` grava TSV, `BIN=` usa um binário pronto.
+- `scripts/eval_compare.sh`: compara duas rodadas (`antes.tsv depois.tsv`).
+- `examples/retrieval_eval.rs`: avaliação da recuperação sem modelo (`cargo run --release --example retrieval_eval`).

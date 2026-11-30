@@ -2,14 +2,16 @@
 //! É a API pública do core. Um agente novo monta uma `Session` e chama `submit`; não precisa
 //! conhecer o loop nem o adaptador de modelo.
 
-use crate::core::agent::{self, ChatModel, Limits, Progress, TurnHook, TurnReport, Verifier};
-use crate::core::config::AgentConfig;
+use crate::core::agent::{self, ChatModel, Chunk, Limits, Progress, TurnHook, TurnReport, Verifier};
+use crate::core::config::{AgentConfig, MemoryConfig};
 use crate::core::context::{self, ContextManager, Usage};
+use crate::core::memory::{Event, WorkMemory};
 use crate::core::retrieve::Retriever;
 use crate::core::skill::{self as skills, Disabled, Skill};
 use std::collections::HashSet;
 use std::sync::Arc;
-use crate::core::tool::{Approver, Registry, specs_value};
+use crate::core::tool::{Approver, Outcome, Registry, specs_value};
+use std::cell::RefCell;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -30,6 +32,49 @@ pub struct Session {
     // Skills desligadas pelo usuário, e as que já estão refletidas no prompt do sistema.
     disabled: Disabled,
     applied: Option<HashSet<String>>,
+    // Estado confirmado pelas ferramentas, turno a turno, e o que dele volta ao modelo.
+    memory: WorkMemory,
+    memory_cfg: MemoryConfig,
+}
+
+// Repassa o progresso à interface e guarda cada ferramenta que rodou, para a memória da sessão.
+// Registra mesmo quando o turno falha no meio: o que rodou já está no disco.
+struct Recorder<'a> {
+    inner: &'a dyn Progress,
+    registry: &'a Registry,
+    events: RefCell<Vec<Event>>,
+}
+
+impl Progress for Recorder<'_> {
+    fn model_waiting(&self, waiting: bool) {
+        self.inner.model_waiting(waiting);
+    }
+
+    fn tool_call(&self, name: &str, args: &Value) {
+        self.inner.tool_call(name, args);
+    }
+
+    fn tool_done(&self, name: &str, args: &Value, outcome: &Outcome) {
+        let mutates = self.registry.mutates_call(name, args);
+        self.events.borrow_mut().push(Event { tool: name.to_string(), args: args.clone(), outcome: outcome.clone(), mutates });
+        self.inner.tool_done(name, args, outcome);
+    }
+
+    fn cancelled(&self) -> bool {
+        self.inner.cancelled()
+    }
+
+    fn model_tokens(&self, prompt: Option<u64>, output: Option<u64>) {
+        self.inner.model_tokens(prompt, output);
+    }
+
+    fn model_reasoning(&self, text: &str) {
+        self.inner.model_reasoning(text);
+    }
+
+    fn model_chunk(&self, chunk: Chunk) {
+        self.inner.model_chunk(chunk);
+    }
 }
 
 // Monta uma `Session`. O modelo, o aprovador e as ferramentas são injetados: o core não cria
@@ -123,6 +168,7 @@ impl<'a> SessionBuilder<'a> {
             max_consecutive_failures: cfg.limits.max_consecutive_failures,
             phased: cfg.limits.phased,
             max_tool_output: cfg.limits.max_tool_output,
+            dedup_results: cfg.memory.dedup,
         };
         let ctx = ContextManager::new(cfg.model.context_window as usize, cfg.limits.reserve_output_tokens);
         let base_system = match &self.persona {
@@ -145,6 +191,8 @@ impl<'a> SessionBuilder<'a> {
             all_skills: Vec::new(),
             disabled: skills::new_disabled(),
             applied: None,
+            memory: WorkMemory::new(),
+            memory_cfg: cfg.memory.clone(),
         })
     }
 }
@@ -187,12 +235,15 @@ impl Session {
     }
 
     // Anexa o corpo de cada skill ligada cujo nome aparece na tarefa. Não depende de o modelo chamar `load_skill`.
-    fn with_named_skills(&self, input: &str) -> String {
+    // Devolve o texto e quantas skills foram anexadas.
+    fn with_named_skills(&self, input: &str) -> (String, usize) {
         let lower = input.to_lowercase();
         let mut text = input.to_string();
+        let mut attached = 0;
         let off = skills::disabled_now(&self.disabled);
         for skill in self.all_skills.iter().filter(|s| !off.contains(&s.name)) {
             if lower.contains(&skill.name.to_lowercase()) {
+                attached += 1;
                 text.push_str(&format!("\n\n[Instruções da skill {}]\n{}", skill.name, skill.body));
                 // O corpo cita os arquivos da skill como caminhos (references/x.md). Sem este aviso, um
                 // modelo pequeno os procura no projeto com read_file, onde eles não estão.
@@ -205,7 +256,7 @@ impl Session {
                 }
             }
         }
-        text
+        (text, attached)
     }
 
     // Envia uma tarefa e roda o ciclo até a resposta final (ou um limite).
@@ -224,11 +275,21 @@ impl Session {
                 object.remove("thinking");
             }
         }
-        let mut input = self.with_named_skills(input);
+        let (mut input, skills_attached) = self.with_named_skills(input);
+        let mut retrieval_chars = 0;
         if let Some(found) = self.retriever.as_ref().and_then(|r| r.retrieve(&self.root, &input)) {
+            retrieval_chars = found.chars().count();
             input.push_str(&format!("\n\n{found}"));
         }
         self.messages.push(json!({"role": "user", "content": input}));
+        let (memory_chars, early_trim) = match self.attach_memory_note() {
+            Ok(done) => done,
+            Err(e) => {
+                self.messages = snapshot;
+                return Err(e);
+            }
+        };
+        let recorder = Recorder { inner: progress, registry: &self.registry, events: RefCell::new(Vec::new()) };
         let result = agent::run_turn_with(
             self.model.as_ref(),
             &self.registry,
@@ -236,19 +297,48 @@ impl Session {
             &mut self.messages,
             self.approver.as_ref(),
             &mut self.ctx,
-            progress,
+            &recorder,
             self.limits,
             self.verifier.as_deref(),
         );
+        let events = recorder.events.into_inner();
+        match &result {
+            Ok(report) => self.memory.record_turn(&events, report.error.as_deref()),
+            Err(e) if events.is_empty() => self.memory.record_turn(&events, Some(e)),
+            // A conversa volta atrás, mas o disco não: a memória avisa o que já rodou.
+            Err(e) => self.memory.record_turn(&events, Some(&format!("{e} (as ferramentas registradas aqui já rodaram; a conversa deste turno foi descartada)"))),
+        }
         if result.is_err() {
             self.messages = snapshot;
         }
         result.map(|mut report| {
+            if let Some(trim) = early_trim {
+                report.trims.insert(0, trim);
+            }
+            report.stats.retrieval_chars = retrieval_chars;
+            report.stats.skills_attached = skills_attached;
+            report.stats.memory_chars = memory_chars;
             for hook in &self.hooks {
                 report.warnings.extend(hook.after_turn(&report));
             }
             report
         })
+    }
+
+    // Com `[memory] note`, anexa à tarefa recém-posta o que a memória sabe e a conversa não mostra mais:
+    // resultados que saíram com turnos descartados e o motivo de o último turno ter parado. O histórico é
+    // ajustado ao contexto antes, para a nota já contar o que este ajuste tira. Devolve o tamanho da nota
+    // e o ajuste feito, se houve.
+    fn attach_memory_note(&mut self) -> Result<(usize, Option<context::Trim>), String> {
+        if !self.memory_cfg.note || self.memory.is_empty() {
+            return Ok((0, None));
+        }
+        let trim = self.ctx.fit(&mut self.messages, &specs_value(&self.registry.specs()))?;
+        let Some(note) = self.memory.note(&context::results_in_history(&self.messages)) else { return Ok((0, trim)) };
+        let last = self.messages.last_mut().expect("a tarefa acabou de entrar");
+        let text = format!("{}\n\n{note}", last["content"].as_str().unwrap_or(""));
+        last["content"] = Value::String(text);
+        Ok((note.chars().count(), trim))
     }
 
     // Quem aprova as alterações desta sessão (ex.: o `/init` do app a reaproveita).
@@ -272,9 +362,20 @@ impl Session {
         self.ctx.usage(&self.messages, &specs_value(&self.registry.specs()))
     }
 
-    // Apaga o histórico e mantém o prompt do sistema.
+    // Apaga o histórico e a memória da sessão, e mantém o prompt do sistema.
     pub fn clear(&mut self) {
         context::clear(&mut self.messages);
+        self.memory.clear();
+    }
+
+    #[cfg(test)]
+    fn clear_history_for_test(&mut self) {
+        context::clear(&mut self.messages);
+    }
+
+    // O estado que as ferramentas confirmaram nesta sessão (ver `core::memory`).
+    pub fn memory(&self) -> &WorkMemory {
+        &self.memory
     }
 
     // Liga ou desliga o modo Plan (só ferramentas de leitura) no meio da sessão.
@@ -465,6 +566,105 @@ url = "http://unused"
         off.lock().unwrap().clear();
         s.apply_skills();
         assert!(s.messages[0]["content"].as_str().unwrap().contains("- demo:"), "ligar de novo volta ao catálogo");
+    }
+
+    fn memory_config(note: bool) -> AgentConfig {
+        let mut cfg = config("");
+        cfg.memory.note = note;
+        cfg
+    }
+
+    fn last_user(s: &Session) -> String {
+        s.messages.iter().rev().find(|m| m["role"] == "user").unwrap()["content"].as_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn memory_records_every_turn_but_says_nothing_when_off() {
+        let dir = tempdir("memory-off");
+        fs::write(dir.join("a.txt"), "x").unwrap();
+        let model = scripted(vec![
+            json!({"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "read_file", "arguments": {"path": "a.txt"}}}]}),
+            json!({"role": "assistant", "content": "li"}),
+            json!({"role": "assistant", "content": "ok"}),
+        ]);
+        let mut s = from_parts(&memory_config(false), model, &dir).unwrap();
+        s.submit("leia a.txt", &Silent).unwrap();
+        s.clear_history_for_test();
+        let report = s.submit("e agora?", &Silent).unwrap();
+        assert!(s.memory().summary().contains("a.txt: lido com read_file no turno 1"), "{}", s.memory().summary());
+        assert_eq!(report.stats.memory_chars, 0);
+        assert!(!last_user(&s).contains("Memória da sessão"));
+    }
+
+    #[test]
+    fn after_a_failed_turn_the_note_says_what_already_ran() {
+        let dir = tempdir("memory-failed");
+        // O modelo cria o arquivo e o provedor cai na chamada seguinte: a conversa volta, o disco não.
+        let model = scripted(vec![json!({"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "create_file", "arguments": {"path": "a.txt", "content": "oi"}}}
+        ]})]);
+        let mut s = from_parts(&memory_config(true), model, &dir).unwrap();
+        assert!(s.submit("crie a.txt", &Silent).is_err());
+        assert_eq!(s.messages().len(), 1, "a conversa voltou atrás");
+        assert!(dir.join("a.txt").exists(), "o arquivo foi criado");
+        s.set_model(scripted(vec![json!({"role": "assistant", "content": "ok"})]));
+        let report = s.submit("terminou?", &Silent).unwrap();
+        let user = last_user(&s);
+        assert!(user.starts_with("terminou?\n\n[Memória da sessão"), "{user}");
+        assert!(user.contains("alterado: a.txt com create_file (turno 1)"), "{user}");
+        assert!(user.contains("o turno 1 parou antes da resposta final: roteiro esgotado"), "{user}");
+        assert!(report.stats.memory_chars > 0);
+    }
+
+    #[test]
+    fn the_note_covers_results_that_left_the_context() {
+        let dir = tempdir("memory-trim");
+        fs::write(dir.join("big.txt"), "conteúdo grande\n".repeat(300)).unwrap();
+        let model = scripted(vec![
+            json!({"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "read_file", "arguments": {"path": "big.txt"}}}]}),
+            json!({"role": "assistant", "content": "li"}),
+            json!({"role": "assistant", "content": "ok"}),
+        ]);
+        let mut s = from_parts(&memory_config(true), model, &dir).unwrap();
+        s.submit("leia big.txt", &Silent).unwrap();
+        // Janela que não cabe o histórico inteiro com a próxima tarefa: o resultado grande sai.
+        let specs = context::value_size(&specs_value(&s.registry.specs()));
+        let target = context::size(&s.messages) - 2_000;
+        s.set_context_window((target + specs) / 3 + 2048 + 1).unwrap();
+        let report = s.submit("e agora?", &Silent).unwrap();
+        assert!(!report.trims.is_empty(), "o histórico foi ajustado");
+        let user = last_user(&s);
+        assert!(user.contains("lido: big.txt com read_file (turno 1)"), "{user}");
+        assert!(report.stats.memory_chars > 0);
+    }
+
+    #[test]
+    fn with_the_whole_history_visible_the_note_adds_nothing() {
+        let dir = tempdir("memory-visible");
+        fs::write(dir.join("a.txt"), "x").unwrap();
+        let model = scripted(vec![
+            json!({"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "read_file", "arguments": {"path": "a.txt"}}}]}),
+            json!({"role": "assistant", "content": "li"}),
+            json!({"role": "assistant", "content": "ok"}),
+        ]);
+        let mut s = from_parts(&memory_config(true), model, &dir).unwrap();
+        s.submit("leia a.txt", &Silent).unwrap();
+        let report = s.submit("e agora?", &Silent).unwrap();
+        assert_eq!(report.stats.memory_chars, 0);
+        assert_eq!(last_user(&s), "e agora?");
+    }
+
+    #[test]
+    fn clear_also_forgets_the_memory() {
+        let dir = tempdir("memory-clear");
+        let model = scripted(vec![json!({"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "create_file", "arguments": {"path": "a.txt", "content": "oi"}}}
+        ]})]);
+        let mut s = from_parts(&memory_config(true), model, &dir).unwrap();
+        s.submit("crie", &Silent).ok();
+        assert!(!s.memory().is_empty());
+        s.clear();
+        assert!(s.memory().is_empty());
     }
 
     #[test]

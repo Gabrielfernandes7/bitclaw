@@ -42,6 +42,50 @@ impl App {
         Ok(false)
     }
 
+    // Teclas da paleta (`ctrl+k`). Enter faz a ação escolhida; Tab põe o comando no editor, para
+    // completar o argumento; Esc fecha. Devolve `true` para sair (só se a ação for `/exit`).
+    pub(super) fn palette_key(&mut self, key: KeyEvent) -> io::Result<bool> {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let Some(p) = self.palette.as_mut() else { return Ok(false) };
+        let last = palette_rows(p).len().saturating_sub(1);
+        let chosen = p.chosen();
+        match key.code {
+            KeyCode::Esc => self.palette = None,
+            KeyCode::Char('c' | 'k') if ctrl => self.palette = None,
+            KeyCode::Up => p.index = p.index.saturating_sub(1),
+            KeyCode::Down => p.index = (p.index + 1).min(last),
+            KeyCode::Backspace => {
+                p.query.pop();
+                p.index = 0;
+            }
+            KeyCode::Char(c) if !ctrl => {
+                p.query.push(c);
+                p.index = 0;
+            }
+            KeyCode::Tab => {
+                if let Some(Action::Command(name)) = chosen {
+                    self.palette = None;
+                    self.editor = new_editor();
+                    self.editor.insert_str(if ARG_COMMANDS.contains(&name) { format!("{name} ") } else { name.to_string() });
+                }
+            }
+            KeyCode::Enter => {
+                self.palette = None;
+                match chosen {
+                    Some(Action::Command(name)) => return self.submit(name),
+                    Some(Action::Jump(forward)) => self.jump_to_change(forward),
+                    Some(Action::ToggleSteps) => {
+                        self.transcript.toggle_last();
+                    }
+                    Some(Action::End) => self.transcript.to_end(),
+                    None => {}
+                }
+            }
+            _ => {}
+        }
+        Ok(false)
+    }
+
     // Teclas do painel `/status`: ←/→ trocam de aba, Esc, Enter ou Ctrl+C fecham.
     pub(super) fn status_panel_key(&mut self, key: KeyEvent) -> io::Result<bool> {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
@@ -115,6 +159,17 @@ impl App {
         }
         if self.status_panel.is_some() {
             return self.status_panel_key(key);
+        }
+        if self.palette.is_some() {
+            return self.palette_key(key);
+        }
+        if ctrl && key.code == KeyCode::Char('k') {
+            if self.work.is_some() {
+                self.flash = Some((Instant::now(), "a paleta abre quando a tarefa terminar".to_string()));
+            } else {
+                self.palette = Some(CommandPalette::new());
+            }
+            return Ok(false);
         }
 
         // Sugestões de arquivo (`@`): ficam com ↑/↓, Tab, Enter e Esc enquanto aparecem.
@@ -227,7 +282,8 @@ impl App {
         Ok(false)
     }
 
-    // PageUp/PageDown rolam meia tela; Shift+↑/↓, uma linha; Ctrl+Home e Ctrl+End vão ao começo e ao fim.
+    // PageUp/PageDown rolam meia tela; Shift+↑/↓, uma linha; Ctrl+Home e Ctrl+End vão ao começo e ao fim;
+    // Ctrl+N e Ctrl+P pulam entre as alterações.
     // Devolve `true` se a tecla era de rolagem.
     fn scroll_key(&mut self, key: KeyEvent) -> bool {
         let height = usize::from(self.chat_area.height);
@@ -244,9 +300,23 @@ impl App {
             KeyCode::Char('o') if ctrl => {
                 self.transcript.toggle_last();
             }
+            KeyCode::Char(c @ ('n' | 'p')) if ctrl => self.jump_to_change(c == 'n'),
             _ => return false,
         }
         true
+    }
+
+    // `ctrl+n`/`ctrl+p`: rola a conversa até o próximo ou o anterior bloco de alteração e diz no rodapé
+    // qual é. Vale com uma decisão pendente, para rever a prévia antes de responder.
+    pub(super) fn jump_to_change(&mut self, forward: bool) {
+        let height = usize::from(self.chat_area.height);
+        let text = match self.transcript.jump(forward, height) {
+            Some((at, total)) => format!("alteração {at} de {total}"),
+            None if !self.transcript.has_changes() => "nenhuma alteração na conversa".to_string(),
+            None if forward => "nenhuma alteração adiante".to_string(),
+            None => "nenhuma alteração antes desta".to_string(),
+        };
+        self.flash = Some((Instant::now(), text));
     }
 
     // A menção `@` sob o cursor e as sugestões para ela. `None` se não há menção, se `Esc` a fechou
@@ -304,6 +374,9 @@ impl App {
             _ if command.is_some_and(|c| c.name == "/undo") => {
                 let _ = self.commands.send(Command::Undo);
             }
+            _ if command.is_some_and(|c| c.name == "/memory") => {
+                let _ = self.commands.send(Command::Memory);
+            }
             _ if command.is_some_and(|c| c.name == "/think") => self.think_command()?,
             _ if command.is_some_and(|c| c.name == "/model") => self.model_command(arg)?,
             _ if command.is_some_and(|c| c.name == "/context") => self.context_command(arg)?,
@@ -311,6 +384,7 @@ impl App {
             _ if command.is_some_and(|c| c.name == "/effort") => self.effort_command(arg)?,
             _ if command.is_some_and(|c| c.name == "/init") => self.init_command()?,
             _ if command.is_some_and(|c| c.name == "/plan") => self.plan_command(arg)?,
+            _ if command.is_some_and(|c| c.name == "/notify") => self.notify_command(arg)?,
             _ if command.is_some_and(|c| c.name == "/soul") => {
                 let mut lines = match crate::app::soul::load(&self.settings.root) {
                     Some(text) => text.lines().map(|l| note(l)).collect(),
@@ -337,6 +411,8 @@ impl App {
                 lines.push(note("enter envia · shift+enter ou ctrl+j nova linha · esc interrompe"));
                 lines.push(note("roda do mouse, PageUp/PageDown ou shift+↑/↓ rolam a conversa · ctrl+end volta ao fim"));
                 lines.push(note("clique num passo (▸) ou ctrl+o abre e fecha os comandos que o agente executou"));
+                lines.push(note("ctrl+k abre a paleta: busca difusa entre comandos e ações, com o atalho de cada uma"));
+                lines.push(note("ctrl+n e ctrl+p pulam entre as alterações das prévias, até com uma decisão pendente"));
                 lines.push(note("arrastar seleciona e copia · ctrl+c com seleção copia de novo · --no-mouse devolve a seleção ao terminal"));
                 lines.push(Line::default());
                 self.print(lines)?;
@@ -406,6 +482,24 @@ impl App {
             "modo Plan ligado: só leitura. Nada é editado, criado, removido nem executado. /plan desliga."
         } else {
             "modo Plan desligado: as ferramentas de alteração voltaram."
+        };
+        self.print(vec![note(text), Line::default()])
+    }
+
+    // `/notify [on|off]`: liga, desliga ou alterna os avisos fora da janela, só nesta sessão.
+    // `BITCLAW_NOTIFY=1` os deixa ligados desde a abertura.
+    pub(super) fn notify_command(&mut self, arg: &str) -> io::Result<()> {
+        self.notify = match arg {
+            "" => !self.notify,
+            "on" | "ligar" | "sim" => true,
+            "off" | "desligar" | "não" | "nao" => false,
+            _ => return self.print(vec![note("uso: /notify [on|off]"), Line::default()]),
+        };
+        let text = if self.notify {
+            "avisos ligados: com a janela fora de foco, aprovação pendente e fim de tarefa avisam pelo terminal \
+             (notificação no iTerm2, WezTerm, Ghostty e kitty; sino no Terminal.app). BITCLAW_NOTIFY=1 liga desde a abertura."
+        } else {
+            "avisos desligados."
         };
         self.print(vec![note(text), Line::default()])
     }

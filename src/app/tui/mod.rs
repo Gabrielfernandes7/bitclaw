@@ -11,6 +11,7 @@
 pub(crate) mod brand;
 mod clipboard;
 mod commands;
+mod diff;
 mod history;
 mod mention;
 mod input;
@@ -41,7 +42,7 @@ use bitclaw::tools::Approver;
 use crate::app::skill_install::{self, Staged};
 use self::transcript::{Point, Selection, Transcript};
 use crossterm::event::{
-    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event, KeyCode, KeyEvent,
+    self, DisableBracketedPaste, DisableFocusChange, DisableMouseCapture, EnableBracketedPaste, EnableFocusChange, EnableMouseCapture, Event, KeyCode, KeyEvent,
     KeyEventKind, KeyModifiers, KeyboardEnhancementFlags, MouseButton, MouseEvent, MouseEventKind,
     PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
 };
@@ -125,6 +126,10 @@ struct Work {
     // Tempo esperando o modelo: o que já fechou e, se ele responde agora, desde quando.
     model_done: Duration,
     model_since: Option<Instant>,
+    // Geração da chamada em andamento: quando chegou o primeiro pedaço e quantos caracteres vieram.
+    // Dão a velocidade (tok/s) e dizem se o modelo ainda lê o contexto, que em SLM local demora.
+    gen_since: Option<Instant>,
+    gen_chars: usize,
 }
 
 impl Work {
@@ -143,6 +148,8 @@ impl Work {
             cancelling: false,
             model_done: Duration::ZERO,
             model_since: (activity == "pensando").then(Instant::now),
+            gen_since: None,
+            gen_chars: 0,
         }
     }
 
@@ -157,6 +164,13 @@ impl Work {
             _ => {}
         }
         self.activity = activity;
+    }
+
+    // Velocidade estimada da geração (tokens por segundo, ~4 caracteres por token). `None` até haver
+    // um segundo de amostra: antes disso o número oscila demais para valer.
+    fn tokens_per_second(&self) -> Option<u32> {
+        let secs = self.gen_since?.elapsed().as_secs_f64();
+        (secs >= 1.0).then(|| (self.gen_chars as f64 / 4.0 / secs).round() as u32)
     }
 
     // Tempo total que o modelo levou neste turno, incluindo a resposta em andamento.
@@ -193,6 +207,8 @@ struct App {
     model_picker: Option<ModelPicker>,
     // Painel de esforço aberto, se houver.
     effort_panel: Option<EffortPanel>,
+    // Paleta de comandos (`ctrl+k`) aberta, se houver.
+    palette: Option<CommandPalette>,
     // O número do mascote em andamento (a saudação de abertura).
     play: Option<(Instant, brand::Mood)>,
     // `Esc` fechou as sugestões de `@`; voltam ao digitar de novo.
@@ -208,6 +224,10 @@ struct App {
     // `/skill install`: o download em andamento (numa thread) e a skill baixada que espera `yes` ou `no`.
     skill_job: Option<Receiver<Result<Staged, String>>>,
     skill_pending: Option<Staged>,
+    // Avisos fora da janela (`/notify`, `BITCLAW_NOTIFY=1`) e se o terminal está em foco. `None`: o
+    // terminal ainda não disse (ou não informa foco), e o aviso sai, já que foi pedido.
+    notify: bool,
+    focused: Option<bool>,
     // Protocolo gráfico do terminal para o mascote (iTerm2, Kitty, Sixel). None = fallback textual.
     graphics: Option<brand::Graphics>,
     mascot_proto: Option<ratatui_image::protocol::Protocol>,
@@ -240,7 +260,7 @@ where
     if mouse {
         let _ = execute!(io::stdout(), EnableMouseCapture);
     }
-    let _ = execute!(io::stdout(), EnableBracketedPaste);
+    let _ = execute!(io::stdout(), EnableBracketedPaste, EnableFocusChange);
     if enhanced {
         let _ = execute!(io::stdout(), PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES));
     }
@@ -269,7 +289,7 @@ where
         greeting: false,
         history: History::default(),
         picker: None,
-        model_picker: None, effort_panel: None,
+        model_picker: None, effort_panel: None, palette: None,
         // Ao abrir, o mascote faz um dos números, sorteado a cada abertura.
         play: Some((Instant::now(), initial_mood)),
         mention_off: false,
@@ -279,6 +299,8 @@ where
         next: Next::Quit,
         skill_job: None,
         skill_pending: None,
+        notify: std::env::var("BITCLAW_NOTIFY").is_ok_and(|v| !v.is_empty() && v != "0"),
+        focused: None,
         graphics,
         mascot_proto: initial_proto,
     };
@@ -287,7 +309,7 @@ where
     if enhanced {
         let _ = execute!(io::stdout(), PopKeyboardEnhancementFlags);
     }
-    let _ = execute!(io::stdout(), DisableBracketedPaste);
+    let _ = execute!(io::stdout(), DisableBracketedPaste, DisableFocusChange);
     if mouse {
         let _ = execute!(io::stdout(), DisableMouseCapture);
     }
@@ -321,8 +343,23 @@ enum Next {
     OpenRouter,
 }
 
+// A sequência que pede atenção ao terminal. OSC 9 vira notificação do sistema no iTerm2, WezTerm,
+// Ghostty e kitty; o Terminal.app não a entende, então lá vai o sino (o ícone pula no Dock). O texto
+// perde os caracteres de controle: nenhum deles pode fechar a sequência antes da hora.
+fn alert_sequence(term_program: Option<&str>, text: &str) -> String {
+    if term_program == Some("Apple_Terminal") {
+        return "\x07".to_string();
+    }
+    let clean: String = text.chars().filter(|c| !c.is_control()).collect();
+    format!("\x1b]9;{clean}\x07")
+}
+
 // Quanto tempo um aviso curto fica no rodapé.
 const FLASH: Duration = Duration::from_millis(2_500);
+// Espera do laço: curta enquanto algo se mexe (turno, mascote, aviso, instalação de skill) e longa quando
+// parado. Tecla e mouse acordam o laço na hora, então a espera longa não atrasa a digitação.
+const BUSY_POLL: Duration = Duration::from_millis(80);
+const IDLE_POLL: Duration = Duration::from_millis(500);
 
 fn new_editor() -> TextArea<'static> {
     let mut ta = TextArea::default();
@@ -339,6 +376,9 @@ impl App {
         let size = mascot_size(&self.settings);
         self.greeting = mascot_rect(Rect::new(0, 0, width, size.1), size).is_some();
         self.print_header().map_err(|e| e.to_string())?;
+        // Redesenha só quando algo mudou: evento, mudança de estado ou animação em curso. Parado, a tela fica.
+        let mut dirty = true;
+        let mut was_busy = false;
         loop {
             self.animate_greeting().map_err(|e| e.to_string())?;
             self.refresh_banner().map_err(|e| e.to_string())?;
@@ -346,13 +386,22 @@ impl App {
             if self.flash.as_ref().is_some_and(|(at, _)| at.elapsed() >= FLASH) {
                 self.flash = None;
             }
+            let busy = self.work.is_some() || self.flash.is_some() || self.play.is_some() || self.skill_job.is_some();
+            if !(dirty || busy || was_busy) {
+                if self.wait_and_handle(IDLE_POLL, &mut dirty)? {
+                    return Ok(());
+                }
+                continue;
+            }
+            dirty = false;
+            was_busy = busy;
             let size = self.terminal.size().map_err(|e| e.to_string())?;
             self.transcript.layout(size.width);
             let menu = self.menu_matches();
             let mentions = self.mention_matches().map(|m| m.entries).unwrap_or_default();
             // O que o modelo gera ao vivo fica embaixo, junto do editor, em até um terço da tela.
             let live_rows = view::live_lines(self.work.as_ref(), size.width).len().min(usize::from(size.height / 3));
-            let App { terminal, editor, work, usage, settings, menu_index, picker, model_picker, effort_panel, status_panel, stats, transcript, flash, chat_area, mascot_proto, .. } = self;
+            let App { terminal, editor, work, usage, settings, menu_index, picker, model_picker, effort_panel, palette, status_panel, stats, transcript, flash, chat_area, mascot_proto, .. } = self;
             let view = View {
                 editor,
                 work: work.as_ref(),
@@ -363,6 +412,7 @@ impl App {
                 picker: picker.as_ref(),
                 model_picker: model_picker.as_ref(),
                 effort_panel: effort_panel.as_ref(),
+                palette: palette.as_ref(),
                 status_panel: status_panel.as_ref(),
                 stats,
                 transcript,
@@ -373,23 +423,38 @@ impl App {
             };
             terminal.draw(|f| *chat_area = draw(f, &view)).map_err(|e| e.to_string())?;
             self.transcript.clamp(usize::from(self.chat_area.height));
-            if event::poll(Duration::from_millis(80)).map_err(|e| e.to_string())? {
-                match event::read().map_err(|e| e.to_string())? {
-                    Event::Key(key) if key.kind != KeyEventKind::Release => {
-                        if self.on_key(key).map_err(|e| e.to_string())? {
-                            return Ok(());
-                        }
-                    }
-                    Event::Mouse(mouse) => self.on_mouse(mouse),
-                    Event::Paste(text) if self.work.as_ref().is_none_or(|w| w.approval.is_none()) => {
-                        self.editor.insert_str(text.replace("\r\n", "\n").replace('\r', "\n"));
-                    }
-                    // Redimensionar não precisa de nada: o próximo desenho usa a nova largura e reflui a conversa.
-                    _ => {}
-                }
+            let wait = if busy { BUSY_POLL } else { IDLE_POLL };
+            if self.wait_and_handle(wait, &mut dirty)? {
+                return Ok(());
             }
-            self.drain_events()?;
         }
+    }
+
+    // Espera até `wait` por uma tecla, mouse, redimensionamento ou evento do agente; marca `dirty` se algo chegou.
+    // Devolve `true` quando a tecla pediu para sair do laço (`/exit`, `/restart-dev`).
+    fn wait_and_handle(&mut self, wait: Duration, dirty: &mut bool) -> Result<bool, String> {
+        if event::poll(wait).map_err(|e| e.to_string())? {
+            *dirty = true;
+            match event::read().map_err(|e| e.to_string())? {
+                Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    if self.on_key(key).map_err(|e| e.to_string())? {
+                        return Ok(true);
+                    }
+                }
+                Event::Mouse(mouse) => self.on_mouse(mouse),
+                Event::FocusGained => self.focused = Some(true),
+                Event::FocusLost => self.focused = Some(false),
+                Event::Paste(text) if self.work.as_ref().is_none_or(|w| w.approval.is_none()) => {
+                    self.editor.insert_str(text.replace("\r\n", "\n").replace('\r', "\n"));
+                }
+                // Redimensionar não precisa de nada: o próximo desenho usa a nova largura e reflui a conversa.
+                _ => {}
+            }
+        }
+        if self.drain_events()? {
+            *dirty = true;
+        }
+        Ok(false)
     }
 
     // Roda da mouse rola a conversa; arrastar nela seleciona e, ao soltar, copia.
@@ -520,6 +585,19 @@ impl App {
         }
     }
 
+    // Aviso fora da janela: só com `/notify` ligado e o terminal sem foco. Não move o cursor nem desenha
+    // nada, então pode sair no meio da tela da ratatui.
+    fn alert(&self, text: &str) {
+        if !self.notify || self.focused == Some(true) {
+            return;
+        }
+        use std::io::Write;
+        let program = std::env::var("TERM_PROGRAM").ok();
+        let mut out = io::stdout();
+        let _ = out.write_all(alert_sequence(program.as_deref(), text).as_bytes());
+        let _ = out.flush();
+    }
+
     // `/clear`: apaga a conversa e recomeça com o cabeçalho, como no Claude Code.
     fn clear_screen(&mut self) -> io::Result<()> {
         self.finish_greeting()?;
@@ -529,13 +607,16 @@ impl App {
     }
 
     // Aplica os eventos que o agente mandou.
-    fn drain_events(&mut self) -> Result<(), String> {
+    // Devolve se algum evento foi aplicado (a tela precisa ser redesenhada).
+    fn drain_events(&mut self) -> Result<bool, String> {
+        let mut any = false;
         loop {
             let event = match self.events.try_recv() {
                 Ok(e) => e,
-                Err(TryRecvError::Empty) => return Ok(()),
+                Err(TryRecvError::Empty) => return Ok(any),
                 Err(TryRecvError::Disconnected) => return Err("o agente parou inesperadamente".into()),
             };
+            any = true;
             // Um bloco de passos fecha quando chega algo que não é mais um passo da mesma sequência.
             if !matches!(event, UiEvent::Activity(_) | UiEvent::Chunk { .. } | UiEvent::Usage(_) | UiEvent::Step { .. }) {
                 self.flush_group()?;
@@ -546,6 +627,8 @@ impl App {
                         // A fase mudou: o que estava sendo gerado ao vivo já foi para a conversa ou acabou.
                         w.thinking.clear();
                         w.answer.clear();
+                        w.gen_since = None;
+                        w.gen_chars = 0;
                         if !w.cancelling {
                             w.set_activity(a);
                         }
@@ -553,6 +636,8 @@ impl App {
                 }
                 UiEvent::Chunk { thinking, text } => {
                     if let Some(w) = &mut self.work {
+                        w.gen_since.get_or_insert_with(Instant::now);
+                        w.gen_chars += text.chars().count();
                         if thinking { w.thinking.push_str(&text) } else { w.answer.push_str(&text) }
                     }
                 }
@@ -602,6 +687,7 @@ impl App {
                             w.approval = Some(reply);
                             w.approval_runs = runs;
                             w.approval_batchable = batchable;
+                            self.alert(if runs { "BitClaw: um script espera aprovação" } else { "BitClaw: uma alteração espera aprovação" });
                         }
                         None => {
                             let _ = reply.send(false);
@@ -611,6 +697,7 @@ impl App {
                 UiEvent::Done { result, usage } => {
                     self.usage = Some(usage);
                     self.work = None;
+                    self.alert(if result.is_ok() { "BitClaw: tarefa concluída" } else { "BitClaw: a tarefa parou com erro" });
                     match result {
                         Ok(report) => self.print_report(&report),
                         Err(e) => self.print(vec![
@@ -622,6 +709,11 @@ impl App {
                 }
                 UiEvent::Notice(text) => {
                     self.print(vec![note(&text), Line::default()]).map_err(|e| e.to_string())?;
+                }
+                UiEvent::Notes(texts) => {
+                    let mut lines: Vec<Line<'static>> = texts.iter().map(|t| note(t)).collect();
+                    lines.push(Line::default());
+                    self.print(lines).map_err(|e| e.to_string())?;
                 }
                 UiEvent::InitDone(result) => {
                     self.work = None;
@@ -684,7 +776,7 @@ mod tests {
         let height = viewport_height(editor.lines().len(), menu.len(), summary, 0);
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         let settings = settings(auto_yes);
-        let view = View { editor: &editor, work, usage, settings: &settings, menu, menu_index: 0, picker: None, model_picker: None, effort_panel: None, status_panel: None, stats: &SessionStats::new(), transcript: &Transcript::default(), flash: None, live_rows: 0, mentions: Vec::new(), mascot_image: None };
+        let view = View { editor: &editor, work, usage, settings: &settings, menu, menu_index: 0, picker: None, model_picker: None, effort_panel: None, palette: None, status_panel: None, stats: &SessionStats::new(), transcript: &Transcript::default(), flash: None, live_rows: 0, mentions: Vec::new(), mascot_image: None };
         terminal.draw(|f| { draw(f, &view); }).unwrap();
         let buffer = terminal.backend().buffer().clone();
         (0..buffer.area.height)
@@ -711,8 +803,8 @@ mod tests {
         assert!(lines.iter().all(|l| !l.contains("pensando") && !l.contains("executando")), "sem status quando ocioso");
         assert!(lines[0].starts_with('─') && lines[2].starts_with('─'));
         assert!(lines[1].starts_with('❯') && lines[1].contains("Digite uma tarefa…"), "{lines:?}");
-        assert!(lines[3].starts_with("m:1b · contexto 5% (861/16384)"), "{}", lines[3]);
-        assert!(lines[3].ends_with("enter envia · / comandos"), "versão curta dos atalhos em 80 colunas");
+        assert!(lines[3].starts_with(" NORMAL  m:1b · contexto ▰▱▱▱▱▱ 5% (861/16384)"), "{}", lines[3]);
+        assert!(lines[3].ends_with("enter envia · ctrl+k comandos"), "versão curta dos atalhos em 80 colunas: {}", lines[3]);
     }
 
     #[test]
@@ -752,15 +844,17 @@ mod tests {
         assert!(lines[6].starts_with("  /context") && lines[7].starts_with("  /temp"), "{lines:?}");
         assert!(lines[8].starts_with("  /init"), "{lines:?}");
         assert!(lines[9].starts_with("  /plan") && lines[10].starts_with("  /soul"), "{lines:?}");
-        assert!(lines[11].starts_with("  /clear") && lines[12].starts_with("  /think"), "{lines:?}");
-        assert!(lines[13].starts_with("  /skills"), "{lines:?}");
-        assert!(lines[14].starts_with("  /skill ") && lines[14].contains("baixa uma skill"), "{lines:?}");
-        assert!(lines[15].starts_with("  /openrouter"), "{lines:?}");
-        assert!(lines[16].starts_with("  /status"), "{lines:?}");
-        assert!(lines[17].starts_with("  /undo"), "{lines:?}");
-        assert!(lines[18].starts_with("  /restart-dev"), "{lines:?}");
-        assert!(lines[19].starts_with("  /welcome-dev"), "{lines:?}");
-        assert!(lines[20].starts_with("  /exit"), "{lines:?}");
+        assert!(lines[11].starts_with("  /clear") && lines[12].starts_with("  /memory"), "{lines:?}");
+        assert!(lines[13].starts_with("  /think"), "{lines:?}");
+        assert!(lines[14].starts_with("  /skills"), "{lines:?}");
+        assert!(lines[15].starts_with("  /skill ") && lines[15].contains("baixa uma skill"), "{lines:?}");
+        assert!(lines[16].starts_with("  /openrouter"), "{lines:?}");
+        assert!(lines[17].starts_with("  /status"), "{lines:?}");
+        assert!(lines[18].starts_with("  /notify"), "{lines:?}");
+        assert!(lines[19].starts_with("  /undo"), "{lines:?}");
+        assert!(lines[20].starts_with("  /restart-dev"), "{lines:?}");
+        assert!(lines[21].starts_with("  /welcome-dev"), "{lines:?}");
+        assert!(lines[22].starts_with("  /exit"), "{lines:?}");
         assert!(lines.last().unwrap().contains("tab completa · enter executa"));
     }
 
@@ -790,11 +884,18 @@ mod tests {
         let cfg = settings(false);
         *cfg.effort.lock().unwrap() = Effort::Medium;
         let mut terminal = Terminal::new(TestBackend::new(100, viewport_height(1, 0, 0, 0))).unwrap();
-        let view = View { editor: &editor, work: None, usage: None, settings: &cfg, menu: Vec::new(), menu_index: 0, picker: None, model_picker: None, effort_panel: None, status_panel: None, stats: &SessionStats::new(), transcript: &Transcript::default(), flash: None, live_rows: 0, mentions: Vec::new(), mascot_image: None };
+        let view = View { editor: &editor, work: None, usage: None, settings: &cfg, menu: Vec::new(), menu_index: 0, picker: None, model_picker: None, effort_panel: None, palette: None, status_panel: None, stats: &SessionStats::new(), transcript: &Transcript::default(), flash: None, live_rows: 0, mentions: Vec::new(), mascot_image: None };
         terminal.draw(|f| { draw(f, &view); }).unwrap();
         let buffer = terminal.backend().buffer().clone();
         let footer: String = (0..100).map(|x| buffer[(x, 3)].symbol().to_string()).collect();
-        assert!(footer.starts_with("m:1b · esforço medium · contexto"), "{footer}");
+        assert!(footer.starts_with(" NORMAL  m:1b · esforço medium · contexto"), "{footer}");
+    }
+
+    #[test]
+    fn the_alert_is_a_notification_or_the_bell_on_terminal_app() {
+        assert_eq!(alert_sequence(Some("iTerm.app"), "BitClaw: pronto"), "\x1b]9;BitClaw: pronto\x07");
+        assert_eq!(alert_sequence(None, "a\x07b\x1b]c"), "\x1b]9;ab]c\x07", "controle não fecha a sequência");
+        assert_eq!(alert_sequence(Some("Apple_Terminal"), "x"), "\x07");
     }
 
     #[test]
@@ -860,14 +961,14 @@ mod tests {
     #[test]
     fn footer_shows_the_automatic_mode_and_unknown_usage() {
         let lines = screen(None, None, true);
-        assert!(lines[3].starts_with("m:1b · Automático · contexto —"), "{}", lines[3]);
+        assert!(lines[3].starts_with(" AUTOMÁTICO  m:1b · contexto —"), "{}", lines[3]);
     }
 
     #[test]
     fn working_screen_shows_the_activity_and_how_to_interrupt() {
         let lines = screen(Some(&work(false, false)), None, false);
         assert!(lines[0].contains("executando read_file a.txt… (0s)"), "{}", lines[0]);
-        assert!(lines.last().unwrap().ends_with("esc interrompe"));
+        assert!(lines.last().unwrap().ends_with("esc interrompe · ctrl+n/p alterações"), "{lines:?}");
         let lines = screen(Some(&work(false, true)), None, false);
         assert!(lines[0].contains("interrompendo, aguardando o modelo"), "{}", lines[0]);
     }
@@ -915,9 +1016,51 @@ mod tests {
     }
 
     #[test]
+    fn the_status_bar_opens_with_the_mode_in_reverse_video() {
+        let text = |plan, auto| mode_badge(plan, auto).content.to_string();
+        assert_eq!(text(false, false), " NORMAL ");
+        assert_eq!(text(false, true), " AUTOMÁTICO ");
+        assert_eq!(text(true, true), " PLANO ", "o Plano vale mais que o --yes: nada é alterado");
+        assert!(mode_badge(false, false).style.add_modifier.contains(ratatui::style::Modifier::REVERSED), "sem cor, o reverso destaca");
+        let cfg = settings(false);
+        cfg.plan.store(true, Ordering::Relaxed);
+        let editor = new_editor();
+        let view = View { editor: &editor, work: None, usage: None, settings: &cfg, menu: Vec::new(), menu_index: 0, picker: None, model_picker: None, effort_panel: None, palette: None, status_panel: None, stats: &SessionStats::new(), transcript: &Transcript::default(), flash: None, live_rows: 0, mentions: Vec::new(), mascot_image: None };
+        let mut terminal = Terminal::new(TestBackend::new(80, viewport_height(1, 0, 0, 0))).unwrap();
+        terminal.draw(|f| { draw(f, &view); }).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        let footer: String = (0..80).map(|x| buffer[(x, 3)].symbol().to_string()).collect();
+        assert!(footer.starts_with(" PLANO  m:1b · contexto"), "{footer}");
+    }
+
+    #[test]
+    fn with_a_decision_pending_the_status_bar_teaches_how_to_review_the_changes() {
+        let footer = screen(Some(&work(true, false)), None, false).pop().unwrap();
+        assert!(footer.ends_with("ctrl+n/p percorre as alterações"), "{footer}");
+        assert!(!footer.contains("esc interrompe"), "a decisão vem antes: {footer}");
+    }
+
+    #[test]
+    fn the_palette_opens_in_place_of_the_editor() {
+        let editor = new_editor();
+        let cfg = settings(false);
+        let mut palette = CommandPalette::new();
+        palette.query = "und".into();
+        let view = View { editor: &editor, work: None, usage: None, settings: &cfg, menu: Vec::new(), menu_index: 0, picker: None, model_picker: None, effort_panel: None, palette: Some(&palette), status_panel: None, stats: &SessionStats::new(), transcript: &Transcript::default(), flash: None, live_rows: 0, mentions: Vec::new(), mascot_image: None };
+        let mut terminal = Terminal::new(TestBackend::new(100, 20)).unwrap();
+        terminal.draw(|f| { draw(f, &view); }).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        let rows: Vec<String> = (0..20).map(|y| (0..100).map(|x| buffer[(x, y)].symbol().to_string()).collect::<String>().trim_end().to_string()).collect();
+        let first = rows.iter().find(|r| r.starts_with("❯ ")).unwrap_or_else(|| panic!("{rows:?}"));
+        assert!(first.starts_with("❯ /undo") && first.contains("desfaz as alterações"), "{first}");
+        assert!(rows.iter().any(|r| r.contains("⌕ und")), "{rows:?}");
+        assert!(rows.iter().all(|r| !r.contains("Digite uma tarefa")), "o editor dá lugar à paleta: {rows:?}");
+    }
+
+    #[test]
     fn footer_drops_the_hints_when_the_window_is_narrow() {
         let footer = screen_with(40, "", None, None, false).pop().unwrap();
-        assert!(footer.starts_with("m:1b · contexto —"));
+        assert!(footer.starts_with(" NORMAL  m:1b · contexto —"), "{footer}");
         assert!(!footer.contains("enter envia"), "{footer}");
     }
 
@@ -928,7 +1071,7 @@ mod tests {
             editor.insert_str(typed);
             let mut terminal = Terminal::new(TestBackend::new(60, viewport_height(1, 0, 0, 0))).unwrap();
             let settings = settings(false);
-            let view = View { editor: &editor, work: None, usage: None, settings: &settings, menu: Vec::new(), menu_index: 0, picker: None, model_picker: None, effort_panel: None, status_panel: None, stats: &SessionStats::new(), transcript: &Transcript::default(), flash: None, live_rows: 0, mentions: Vec::new(), mascot_image: None };
+            let view = View { editor: &editor, work: None, usage: None, settings: &settings, menu: Vec::new(), menu_index: 0, picker: None, model_picker: None, effort_panel: None, palette: None, status_panel: None, stats: &SessionStats::new(), transcript: &Transcript::default(), flash: None, live_rows: 0, mentions: Vec::new(), mascot_image: None };
             terminal.draw(|f| { draw(f, &view); }).unwrap();
             let buffer = terminal.backend().buffer().clone();
             // Linha do editor: logo depois da régua de cima → linha 1; o texto começa na coluna 2.
@@ -989,7 +1132,7 @@ mod tests {
             menu_index: 0,
             picker: None,
             model_picker: None,
-            effort_panel: None,
+            effort_panel: None, palette: None,
             status_panel: None,
             stats: &SessionStats::new(),
             transcript: &Transcript::default(),
@@ -1033,7 +1176,7 @@ mod tests {
             menu_index: 0,
             picker: None,
             model_picker: None,
-            effort_panel: None,
+            effort_panel: None, palette: None,
             status_panel: None,
             stats: &SessionStats::new(),
             transcript: &transcript,
@@ -1089,7 +1232,7 @@ mod tests {
             menu_index: 0,
             picker: None,
             model_picker: None,
-            effort_panel: None,
+            effort_panel: None, palette: None,
             status_panel: Some(&panel),
             stats: &SessionStats::new(),
             transcript: &transcript,
@@ -1118,7 +1261,7 @@ mod tests {
     fn what_the_model_generates_sits_right_above_the_step_line() {
         let height = viewport_height(1, 0, 1, 3);
         let lines = render_live("primeira\nsegunda", height);
-        let step = lines.iter().position(|l| l.contains("pensando")).expect("a linha do passo");
+        let step = lines.iter().position(|l| l.contains("thinking")).expect("a linha do passo");
         assert_eq!(lines[step - 1], "  │ segunda", "{lines:?}");
         assert!(lines[step - 3].contains("respondendo"), "{lines:?}");
     }
@@ -1129,6 +1272,8 @@ mod tests {
         let rect = mascot_rect(Rect::new(0, 7, 80, MASCOT_ROWS), size).unwrap();
         assert_eq!((rect.width, rect.height), (brand::WIDTH, MASCOT_ROWS));
         assert_eq!(mascot_rect(Rect::new(0, 0, 20, MASCOT_ROWS), size), None);
+        assert_eq!(mascot_rect(Rect::new(0, 0, 79, MASCOT_ROWS), size), None, "abaixo de 80 colunas o mascote some");
+        assert!(mascot_rect(Rect::new(0, 0, 80, MASCOT_ROWS), size).is_some());
     }
 
     #[test]
@@ -1148,7 +1293,7 @@ mod tests {
             menu: Vec::new(),
             menu_index: 0,
             picker: None,
-            model_picker: None, effort_panel: None,
+            model_picker: None, effort_panel: None, palette: None,
             status_panel: None,
             stats: &SessionStats::new(),
             transcript: &Transcript::default(),
@@ -1194,25 +1339,25 @@ mod tests {
         assert!(banner_text(&s).contains("janela 32768 tok"));
     }
     // O mascote sai inteiro (3 linhas × 10 colunas) em vários tamanhos de terminal, com o texto começando
-    // depois dele; abaixo de 24 colunas ele some e o texto fica. Desenha a tela toda, como no programa.
+    // depois dele; abaixo de 80 colunas ele some e o texto fica. Desenha a tela toda, como no programa.
     #[test]
     fn the_mascot_is_drawn_whole_at_every_terminal_size() {
         let mut settings = settings(false);
         settings.info = vec!["Projeto (ClawBit) /Users/alguem/Documents/Pessoal/ClawBit".into()];
         settings.details = "4.0B · nvfp4".into();
         let crab = brand::crab();
-        for (w, h) in [(80u16, 24u16), (100, 30), (120, 40), (40, 12), (30, 10), (24, 8), (23, 8)] {
+        for (w, h) in [(80u16, 24u16), (100, 30), (120, 40), (79, 24), (60, 20), (40, 12), (24, 8), (23, 8)] {
             let mut t = Transcript::default();
             let (banner, drawn) = banner_lines(&settings, &SessionStats::new(), mascot_for(None), w);
             t.push(banner.into_iter().map(|l| print::clip_line(l, usize::from(w))).collect());
             t.layout(w);
             let editor = new_editor();
-            let view = View { editor: &editor, work: None, usage: None, settings: &settings, menu: vec![], menu_index: 0, picker: None, model_picker: None, effort_panel: None, status_panel: None, stats: &SessionStats::new(), transcript: &t, flash: None, live_rows: 0, mentions: Vec::new(), mascot_image: None };
+            let view = View { editor: &editor, work: None, usage: None, settings: &settings, menu: vec![], menu_index: 0, picker: None, model_picker: None, effort_panel: None, palette: None, status_panel: None, stats: &SessionStats::new(), transcript: &t, flash: None, live_rows: 0, mentions: Vec::new(), mascot_image: None };
             let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
             terminal.draw(|f| { draw(f, &view); }).unwrap();
             let b = terminal.backend().buffer().clone();
             let row = |y: u16| (0..w).map(|x| b[(x, y)].symbol().to_string()).collect::<String>();
-            if w < brand::WIDTH + 2 + 12 {
+            if w < 80 {
                 assert!(!drawn && !(0..h).any(|y| row(y).contains('█')), "{w}x{h}: sem espaço, sem mascote");
                 continue;
             }
@@ -1238,7 +1383,7 @@ mod tests {
         for i in 0..MASCOT_ROWS as usize {
             let row = &lines[TOP_GAP as usize + i];
             assert_eq!(row.spans[0].content, "          ", "10 espaços reservados para a imagem do mascote");
-            assert_eq!(row.spans[1].content, "  ", "2 espaços de margem entre mascote e texto");
+            assert_eq!(row.spans[1].content, " ".repeat(GRAPHIC_GAP), "3 espaços de margem entre mascote e texto");
         }
         let full = lines[TOP_GAP as usize].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
         assert!(full.contains("BitClaw"));
@@ -1292,7 +1437,7 @@ mod tests {
             menu_index: 0,
             picker: None,
             model_picker: None,
-            effort_panel: None,
+            effort_panel: None, palette: None,
             status_panel: None,
             stats: &SessionStats::new(),
             transcript: &t,

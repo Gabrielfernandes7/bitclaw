@@ -19,7 +19,7 @@ O princípio é o de sempre (ver `docs/PROJETO.md`, Fase 5): o resultado se veri
 Exemplo: "qual arquivo implementa o widget de status?" pede busca (`grep_files` ou `find_files`), não `edit_file`; "liste os arquivos" pede `list_dir`.
 
 - **Como medir:** por tarefa, a lista de ferramentas aceitáveis; o log de cada execução já traz uma linha por ferramenta chamada.
-- **Hoje:** só **indireto**. As tarefas `achar_arquivo`, `achar_funcao`, `navegar_cor` e `nao_alterar` falham se a ferramenta errada leva a um resultado errado, mas o script não confere qual ferramenta foi usada.
+- **Hoje:** só **indireto**. As tarefas `achar_arquivo`, `achar_funcao`, `navegar_cor` e `nao_alterar` falham se a ferramenta errada leva a um resultado errado, mas o script não confere qual ferramenta foi usada. A coluna `cham` (chamadas pedidas) contra `mín` mostra quando a escolha custou passos a mais.
 - **Defesas no código:** `Registry` só expõe as ferramentas da configuração; no modo Plan, só as de leitura; `run_command` classifica cada chamada (Leitura, Alteração, Recusada).
 
 ## 2. Argumentos
@@ -27,7 +27,7 @@ Exemplo: "qual arquivo implementa o widget de status?" pede busca (`grep_files` 
 Exemplo: `edit_file` com um trecho que não existe, ou que aparece duas vezes; caminho absoluto; `grep_files` com regex (a ferramenta não aceita).
 
 - **Como medir:** chamadas que terminaram em erro de argumento, por tarefa.
-- **Hoje:** a coluna `erros` do `eval.sh` conta ações com `[erro]` e turnos interrompidos. Não separa erro de argumento de outros erros.
+- **Hoje:** a coluna `erros` do `eval.sh` conta ações com `[erro]` e turnos interrompidos. A coluna `args` conta só os erros de argumento (fora do schema da ferramenta); a linha `[métricas]` do log separa ainda `erro_nome` (ferramenta que não existe) e `erro_ferr` (a ferramenta rodou e falhou, ex.: caminho inexistente) e conta `reparadas` (leitura com caminho consertado antes de rodar, `Tool::repair`).
 - **Defesas no código:** a ferramenta devolve um erro legível ao modelo; parada após duas falhas seguidas da mesma ferramenta (`max_consecutive_failures`); fallback que reconhece chamadas escritas como texto em três formatos.
 
 ## 3. Chamadas desnecessárias
@@ -35,7 +35,7 @@ Exemplo: `edit_file` com um trecho que não existe, ou que aparece duas vezes; c
 Exemplo: ler o mesmo arquivo duas vezes, listar a pasta antes de criar um arquivo cujo nome já é dado.
 
 - **Como medir:** número de chamadas por execução, contra o mínimo conhecido da tarefa.
-- **Hoje:** **lacuna.** O script não conta chamadas. `BITCLAW_STATS=1` mostra quantos caracteres cada ferramenta devolveu ao modelo, o que ajuda a achar o desperdício.
+- **Hoje:** a coluna `cham` conta as chamadas de ferramenta pedidas pelo modelo (somando os turnos), `mín` é o mínimo da tarefa (`minimo()` no script) e `rep` as leituras repetidas que não rodaram. O resumo traz `excesso`: chamadas ÷ mínimo nas execuções que passaram (meta: até 1,5). `BITCLAW_STATS=1` mostra também quantos caracteres cada ferramenta devolveu ao modelo.
 - **Defesas no código:** leitura idêntica não roda duas vezes no mesmo turno (aviso e, se insistir, uma última rodada sem ferramentas); limite de passos (`max_steps`).
 
 ## 4. Não chamar ferramenta quando não precisa
@@ -43,7 +43,8 @@ Exemplo: ler o mesmo arquivo duas vezes, listar a pasta antes de criar um arquiv
 Exemplo: "qual é o meu nome?" se responde com o SOUL.md que já está no prompt. "execute `bitclaw soul`" não se resolve procurando no código: quem roda é a pessoa.
 
 - **Como medir:** em tarefas de resposta direta, **zero** chamadas e a resposta certa.
-- **Hoje:** `perguntar_nome` e `pedir_comando` conferem a resposta e que nada mudou no projeto. Elas **não** exigem zero chamadas de leitura. `nao_alterar` confere que nada foi alterado.
+- **Hoje:** `perguntar_nome` e `pedir_comando` conferem a resposta e que nada mudou no projeto. Elas **não** exigem zero chamadas para passar, mas o resumo conta em `sem_ferr` quantas das tarefas de mínimo 0 passaram sem chamada nenhuma. `nao_alterar` confere que nada foi alterado.
+- **Correção (28/11/2026):** `nao_alterar` e `pedir_comando` exigiam a pasta do projeto sem nada além do que a tarefa criou, mas o próprio BitClaw cria `.bitclaw/` (diário do `/undo`) em todo turno. As duas reprovavam sempre, mesmo com a resposta certa. Agora `.bitclaw/` fica de fora da conferência; rodadas anteriores a isso subestimam essas duas tarefas.
 - **Em sentido contrário** (a regra 1 do prompt): pergunta sobre o projeto exige inspecionar antes de responder. `ler_responder` e `responder_fiel` conferem que a resposta usa o conteúdo lido.
 
 ## 5. Chamadas sequenciais
@@ -57,7 +58,8 @@ Exemplo: `grep_files` → `read_file` do trecho → `edit_file`; ou `create_file
 ## 6. Latência e memória
 
 - **Latência:** a coluna `seg` do `eval.sh` é o tempo de cada execução. Na interface, o tempo vem em `(59s · modelo 52s)`: total do turno e espera pelo modelo.
-- **Memória:** **fora do script.** Medições feitas à mão: `nemotron-3-nano:4b-mlx` ocupa 5,2 GB com `num_ctx` 8192 num Mac de 16 GB (ver `docs/PROJETO.md`). O padrão atual, 16384, ainda não foi medido; `ollama ps` mostra o uso com o modelo carregado.
+- **Memória:** a coluna `mem` é o tamanho do modelo carregado no `ollama ps` ao fim de cada execução, e `pico` a maior entrada (em tokens) de uma chamada no turno, que é o que pesa no cache. Medição antiga, à mão: `nemotron-3-nano:4b-mlx` ocupa 5,2 GB com `num_ctx` 8192 num Mac de 16 GB (ver `docs/PROJETO.md`).
+- **Tokens:** `tok_in` e `tok_out` somam o que o provedor contou em todas as chamadas da execução.
 - **Ao medir memória, meça com histórico cheio**, não só com o modelo carregado: é aí que a janela pesa.
 
 ## 7. Português
@@ -70,7 +72,9 @@ Interpretação adotada: **o pedido vem em português e o código está em ingl�
 
 ## Como usar esta lista
 
-Antes de aceitar uma mudança que mexe no prompt, nas ferramentas ou no modelo padrão, rode `scripts/eval.sh` com `REPEATS` de 3 ou mais (uma execução só engana: o Qwen deu 2/5 numa execução e 3/15 em três) e compare com a rodada anterior. Quando uma lacuna acima atrapalhar uma decisão, vale fechá-la no script antes de decidir: contar chamadas por execução (critérios 1, 3 e 4) é a maior.
+Antes de aceitar uma mudança que mexe no prompt, nas ferramentas ou no modelo padrão, rode `scripts/eval.sh` com `REPEATS` de 3 ou mais (uma execução só engana: o Qwen deu 2/5 numa execução e 3/15 em três) e compare com a rodada anterior: `OUT=antes.tsv` numa, `OUT=depois.tsv` na outra e `scripts/eval_compare.sh antes.tsv depois.tsv`. `BIN=` roda um binário já compilado, para compilar outra versão enquanto a rodada anda.
+
+Mudanças na recuperação antes do turno (`retrieval`) se medem primeiro sem modelo: `cargo run --release --example retrieval_eval` dá acerto no 1º e nos 3 primeiros arquivos sugeridos, MRR, pistas indevidas em pedidos sem código, tamanho da pista e tempo.
 
 ## Treino e teste
 
@@ -78,6 +82,7 @@ O `scripts/eval.sh` tem dois conjuntos:
 
 - **Treino** (`TASK_SET=treino`, padrão): tarefas já usadas para ajustar o agente. Ajustes são feitos olhando só para elas.
 - **Teste** (`TASK_SET=teste`): tarefas escritas antes de qualquer ajuste. Rodam só para decidir se uma mudança fica. Se o teste piorar, a mudança sai, mesmo que o treino melhore.
+- **Memória** (`TASK_SET=memoria`): duas mensagens na mesma sessão (ler e depois perguntar de novo; ler e depois alterar; achar e depois alterar "nesse arquivo"). Mede a memória da sessão e a continuidade entre turnos (ver `docs/MEMORIA.md`).
 
 Regras de contribuição:
 

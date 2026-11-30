@@ -1,6 +1,7 @@
 //! `read_file`: lê um arquivo de texto do projeto. Sem opções, devolve o arquivo (truncado no
 //! limite); com `start_line`/`end_line`, só o trecho; com `mode: "outline"`, só a estrutura.
 
+use super::walk::{same_name, same_name_hint};
 use crate::core::sandbox::resolve;
 use crate::core::tool::{Outcome, Tool, ToolContext, ToolSpec, str_arg, wrap};
 use serde_json::{json, Value};
@@ -40,6 +41,20 @@ impl Tool for ReadFile {
 
     fn annotations(&self) -> crate::core::tool::Annotations {
         crate::core::tool::Annotations { read_only: true, destructive: false, idempotent: true }
+    }
+
+    // Caminho que não existe e um só arquivo do projeto com aquele nome: lê esse, avisando. Com mais de um,
+    // não adivinha (o erro lista os candidatos).
+    fn repair(&self, ctx: &ToolContext, args: &Value) -> Option<(Value, String)> {
+        let rel = args.get("path")?.as_str()?;
+        if resolve(ctx.root, rel).ok()?.exists() {
+            return None;
+        }
+        let found = same_name(ctx.root, rel);
+        let [only] = found.as_slice() else { return None };
+        let mut fixed = args.clone();
+        fixed["path"] = Value::String(only.clone());
+        Some((fixed, format!("['{rel}' não existe; li '{only}', o único arquivo do projeto com esse nome. Use este caminho nas próximas chamadas.]")))
     }
 
     fn run(&self, ctx: &ToolContext, args: &Value) -> Outcome {
@@ -90,7 +105,7 @@ fn read_file(root: &Path, args: &Value) -> Result<String, String> {
     }
     if !path.exists() {
         let similar = similar_names(&path, rel);
-        let didyoumean = if similar.is_empty() { String::new() } else { format!(" Você quis dizer: {}?", similar.join(", ")) };
+        let didyoumean = if similar.is_empty() { same_name_hint(root, rel) } else { format!(" Você quis dizer: {}?", similar.join(", ")) };
         return Err(format!(
             "'{rel}' não existe.{didyoumean} Use list_dir para ver o que há na pasta ou grep_files para achar o arquivo"
         ));

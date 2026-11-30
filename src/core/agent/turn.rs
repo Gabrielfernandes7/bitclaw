@@ -1,8 +1,8 @@
 //! O loop do turno: modelo → ferramentas → modelo, até a resposta final.
 
 use super::guard::{LOOPING, LoopGuard};
-use super::model::ChatModel;
-use super::report::{Action, Progress, TurnReport};
+use super::model::{ChatModel, Reply};
+use super::report::{Action, Progress, TurnReport, TurnStats};
 use super::verify::Verifier;
 use super::text_calls::{calls_from_text, normalize_args};
 use crate::core::context::{self, ContextManager};
@@ -10,6 +10,7 @@ use crate::core::tool::{Approver, Outcome, Registry, ToolContext, specs_value};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::Path;
+use std::time::Instant;
 
 pub const MAX_STEPS: usize = 8;
 // Quantas vezes por turno uma resposta totalmente vazia (sem texto e sem chamada) é pedida de novo.
@@ -33,16 +34,44 @@ pub struct Limits {
     pub phased: bool,
     // Teto, em caracteres, do resultado de uma ferramenta que volta ao modelo. 0 = sem teto.
     pub max_tool_output: usize,
+    // Um resultado de leitura idêntico a um que já está no histórico volta como uma referência curta,
+    // em vez de repetir o texto. A ferramenta roda do mesmo jeito: nada é pulado, só não se repete.
+    pub dedup_results: bool,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Self { max_steps: MAX_STEPS, max_consecutive_failures: MAX_CONSECUTIVE_FAILURES, phased: false, max_tool_output: 0 }
+        Self { max_steps: MAX_STEPS, max_consecutive_failures: MAX_CONSECUTIVE_FAILURES, phased: false, max_tool_output: 0, dedup_results: false }
     }
+}
+
+// Resultados menores que isto vão inteiros mesmo repetidos: a referência não economizaria nada.
+const MIN_DEDUP_CHARS: usize = 200;
+const DEDUP_NOTE: &str = "[resultado idêntico a um que já está acima na conversa: nada mudou desde aquela leitura. Use aquele.]";
+
+// Já há, no histórico, um resultado de ferramenta com exatamente este texto.
+fn already_in_history(messages: &[Value], content: &str) -> bool {
+    messages.iter().any(|m| m.get("role").and_then(Value::as_str) == Some("tool") && m.get("content").and_then(Value::as_str) == Some(content))
 }
 
 // Quantas vezes por turno a verificação automática pode devolver um problema ao modelo.
 const MAX_VERIFY_ROUNDS: usize = 2;
+// Resposta que cita um arquivo sem nenhuma ferramenta ter rodado no turno: volta uma vez para ler.
+const MAX_CITE_RETRIES: usize = 1;
+const CITE_NUDGE: &str = "Você citou {path} sem usar nenhuma ferramenta neste turno. Antes de responder, procure com \
+grep_files usando termos do pedido (em português e em inglês), leia o trecho que ele achou com read_file, e responda \
+só com o que a ferramenta devolveu. Se a busca não achar nada, diga isso.";
+const FILE_EXTENSIONS: [&str; 14] = ["rs", "md", "toml", "py", "sh", "txt", "json", "svg", "lock", "yml", "yaml", "js", "ts", "html"];
+
+// Primeiro caminho de arquivo que o texto cita (ex.: `src/app/tui/brand.rs`, `docs/MASCOTE.md`).
+fn cited_file(text: &str) -> Option<&str> {
+    text.split_whitespace()
+        .map(|t| t.trim_matches(|c: char| !c.is_alphanumeric()))
+        .find(|t| {
+            let Some((stem, ext)) = t.rsplit_once('.') else { return false };
+            !stem.is_empty() && !stem.ends_with('.') && FILE_EXTENSIONS.contains(&ext)
+        })
+}
 
 // Corta `text` em `max` caracteres, dizendo quanto ficou de fora. `max == 0` não corta.
 pub(crate) fn clip(text: String, max: usize) -> String {
@@ -85,6 +114,49 @@ pub fn run_turn_with(
     limits: Limits,
     verifier: Option<&dyn Verifier>,
 ) -> Result<TurnReport, String> {
+    let started = Instant::now();
+    let mut report = turn_loop(model, registry, root, messages, approver, ctx, progress, limits, verifier)?;
+    report.stats.elapsed = started.elapsed();
+    Ok(report)
+}
+
+// Uma chamada ao modelo, com o detector de laço vigiando a geração e as medidas do turno somadas.
+// Devolve a resposta e se a geração foi cortada por laço.
+fn ask_model(
+    model: &dyn ChatModel,
+    messages: &[Value],
+    tools: &[crate::core::tool::ToolSpec],
+    progress: &dyn Progress,
+    stats: &mut TurnStats,
+) -> Result<(Reply, bool), String> {
+    progress.model_waiting(true);
+    let mut guard = LoopGuard::default();
+    let started = Instant::now();
+    let reply = model.complete_streaming(messages, tools, &mut |chunk| {
+        progress.model_chunk(chunk);
+        !progress.cancelled() && !guard.feed(chunk)
+    });
+    stats.model_time += started.elapsed();
+    stats.model_calls += 1;
+    progress.model_waiting(false);
+    let reply = reply?;
+    progress.model_tokens(reply.prompt_tokens, reply.output_tokens);
+    stats.add_tokens(reply.prompt_tokens, reply.output_tokens);
+    Ok((reply, guard.looping))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn turn_loop(
+    model: &dyn ChatModel,
+    registry: &Registry,
+    root: &Path,
+    messages: &mut Vec<Value>,
+    approver: &dyn Approver,
+    ctx: &mut ContextManager,
+    progress: &dyn Progress,
+    limits: Limits,
+    verifier: Option<&dyn Verifier>,
+) -> Result<TurnReport, String> {
     let mut verify_rounds = 0;
     let mut report = TurnReport::default();
     let mut last_call: Option<String> = None;
@@ -100,6 +172,7 @@ pub fn run_turn_with(
     let mut same_path: Option<(String, usize)> = None;
     let mut empty_retries = 0;
     let mut nudge = false;
+    let mut cite_retries = 0;
 
     for _ in 0..limits.max_steps {
         if progress.cancelled() {
@@ -114,8 +187,6 @@ pub fn run_turn_with(
             report.trims.push(trim);
         }
         let sent_chars = context::size(messages) + context::value_size(&tools_json);
-        progress.model_waiting(true);
-        let mut guard = LoopGuard::default();
         // Na nova tentativa de uma resposta vazia, o empurrão vai só nesta chamada.
         let retry_messages = nudge.then(|| {
             let mut sent = messages.clone();
@@ -123,18 +194,12 @@ pub fn run_turn_with(
             sent
         });
         nudge = false;
-        let reply = model.complete_streaming(retry_messages.as_deref().unwrap_or(messages), &tools, &mut |chunk| {
-            progress.model_chunk(chunk);
-            !progress.cancelled() && !guard.feed(chunk)
-        });
-        progress.model_waiting(false);
-        let reply = reply?;
-        progress.model_tokens(reply.prompt_tokens, reply.output_tokens);
+        let (reply, looping) = ask_model(model, retry_messages.as_deref().unwrap_or(messages), &tools, progress, &mut report.stats)?;
         if let Some(text) = reply.message.get("thinking").and_then(Value::as_str).filter(|t| !t.trim().is_empty()) {
             progress.model_reasoning(text);
         }
         // Laço: o que veio é descartado, mas o raciocínio parcial já foi mostrado acima.
-        if guard.looping {
+        if looping {
             report.error = Some(LOOPING.into());
             return Ok(report);
         }
@@ -153,6 +218,7 @@ pub fn run_turn_with(
             // Nada utilizável (alguns provedores descartam uma chamada que não conseguem interpretar):
             // a resposta vazia não entra no histórico, e o modelo tenta de novo.
             empty_retries += 1;
+            report.stats.empty_retries += 1;
             nudge = true;
             continue;
         }
@@ -170,6 +236,7 @@ pub fn run_turn_with(
                     last["content"] = Value::String(rest);
                     last["tool_calls"] = Value::Array(from_text.clone());
                 }
+                report.stats.from_text += from_text.len();
                 calls = from_text;
             }
         }
@@ -180,6 +247,7 @@ pub fn run_turn_with(
             && let Some(problem) = v.verify(root, &report.actions)
         {
             verify_rounds += 1;
+            report.stats.verify_failures += 1;
             messages.push(json!({
                 "role": "user",
                 "content": format!("A verificação automática encontrou um problema na sua alteração:\n{problem}\nCorrija com a ferramenta de edição e responda só depois.")
@@ -187,12 +255,23 @@ pub fn run_turn_with(
             continue;
         }
         if calls.is_empty() {
-            report.text = msg.get("content").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            let text = msg.get("content").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            // Sem nenhuma ferramenta no turno, um arquivo citado é palpite: pede a leitura antes de aceitar.
+            if let Some(path) = cited_file(&text)
+                && report.actions.is_empty()
+                && cite_retries < MAX_CITE_RETRIES
+            {
+                cite_retries += 1;
+                messages.push(json!({"role": "user", "content": CITE_NUDGE.replace("{path}", path)}));
+                continue;
+            }
+            report.text = text;
             return Ok(report);
         }
 
         let mut suppressed = 0;
         let total_calls = calls.len();
+        report.stats.tool_calls += total_calls;
         for call in calls {
             let func = call.get("function").cloned().unwrap_or(Value::Null);
             let name = func.get("name").and_then(Value::as_str).unwrap_or("").to_string();
@@ -202,6 +281,7 @@ pub fn run_turn_with(
             let read_key = format!("{name}{args}");
             if registry.idempotent_call(&name, &args) && seen_reads.contains(&read_key) {
                 suppressed += 1;
+                report.stats.suppressed += 1;
                 messages.push(json!({
                     "role": "tool",
                     "tool_name": name.clone(),
@@ -219,6 +299,7 @@ pub fn run_turn_with(
                 && *count >= MAX_SAME_PATH_READS
             {
                 suppressed += 1;
+                report.stats.suppressed += 1;
                 messages.push(json!({
                     "role": "tool",
                     "tool_name": name.clone(),
@@ -245,6 +326,7 @@ pub fn run_turn_with(
             let mutates = registry.mutates_call(&name, &args);
             if mutates && !applied.insert(key.clone()) {
                 // Alteração idêntica já feita neste turno: não reaplica nem conta como ação nova.
+                report.stats.blocked += 1;
                 messages.push(json!({
                     "role": "tool",
                     "tool_name": name.clone(),
@@ -254,6 +336,7 @@ pub fn run_turn_with(
             }
 
             if phased && registry.destructive_call(&name, &args) {
+                report.stats.blocked += 1;
                 messages.push(json!({
                     "role": "tool",
                     "tool_name": name.clone(),
@@ -261,7 +344,17 @@ pub fn run_turn_with(
                 }));
                 continue;
             }
-            let outcome = registry.execute(&ToolContext::new(root, approver), &name, &args);
+            let tool_ctx = ToolContext::new(root, approver);
+            // Leitura com um argumento de correção óbvia (caminho que não existe, arquivo único com o nome):
+            // roda com a correção, que fica no relatório, e a nota vai junto do resultado.
+            let mut args = args;
+            let mut repair_note = None;
+            if !mutates && let Some((fixed, note)) = registry.repair(&tool_ctx, &name, &args) {
+                report.stats.repaired += 1;
+                args = fixed;
+                repair_note = Some(note);
+            }
+            let outcome = registry.execute(&tool_ctx, &name, &args);
             progress.tool_done(&name, &args, &outcome);
             if registry.idempotent_call(&name, &args) {
                 seen_reads.insert(read_key);
@@ -278,6 +371,13 @@ pub fn run_turn_with(
 
             // Falhas seguidas da mesma ferramenta, mesmo com argumentos diferentes, encerram o turno.
             if matches!(outcome, Outcome::Error(_)) {
+                if !registry.contains(&name) {
+                    report.stats.unknown_tools += 1;
+                } else if registry.argument_problem(&name, &args).is_some() {
+                    report.stats.arg_errors += 1;
+                } else {
+                    report.stats.tool_errors += 1;
+                }
                 failing = match failing {
                     Some((n, count)) if n == name => Some((n, count + 1)),
                     _ => Some((name.clone(), 1)),
@@ -286,7 +386,20 @@ pub fn run_turn_with(
                 failing = None;
             }
 
-            messages.push(json!({"role": "tool", "tool_name": name.clone(), "content": clip(outcome.text(), limits.max_tool_output)}));
+            let mut content = clip(outcome.text(), limits.max_tool_output);
+            if let Some(note) = repair_note {
+                content = format!("{note}\n{content}");
+            }
+            if limits.dedup_results
+                && matches!(outcome, Outcome::Done(_))
+                && registry.idempotent_call(&name, &args)
+                && content.chars().count() >= MIN_DEDUP_CHARS
+                && already_in_history(messages, &content)
+            {
+                report.stats.deduplicated += 1;
+                content = DEDUP_NOTE.to_string();
+            }
+            messages.push(json!({"role": "tool", "tool_name": name.clone(), "content": content}));
             // Recusa do usuário encerra o turno: insistir na mesma alteração só o irrita e gasta passos.
             if matches!(outcome, Outcome::Refused(_)) {
                 report.actions.push(Action { name: name.clone(), args, outcome, mutates });
@@ -344,16 +457,8 @@ fn finish_without_tools(
     }
     ask.push(prompt);
 
-    progress.model_waiting(true);
-    let mut guard = LoopGuard::default();
-    let reply = model.complete_streaming(&ask, &[], &mut |chunk| {
-        progress.model_chunk(chunk);
-        !progress.cancelled() && !guard.feed(chunk)
-    });
-    progress.model_waiting(false);
-    let reply = reply?;
-    progress.model_tokens(reply.prompt_tokens, reply.output_tokens);
-    if guard.looping {
+    let (reply, looping) = ask_model(model, &ask, &[], progress, &mut report.stats)?;
+    if looping {
         report.error = Some(LOOPING.into());
     } else if progress.cancelled() {
         report.error = Some(INTERRUPTED.into());
@@ -367,4 +472,17 @@ fn finish_without_tools(
         }
     }
     Ok(report)
+}
+
+#[cfg(test)]
+mod cite_tests {
+    use super::cited_file;
+
+    #[test]
+    fn finds_a_file_path_in_an_answer() {
+        assert_eq!(cited_file("O mascote está em src/app/tui/brand.rs."), Some("src/app/tui/brand.rs"));
+        assert_eq!(cited_file("veja (docs/MASCOTE.md), linha 3"), Some("docs/MASCOTE.md"));
+        assert_eq!(cited_file("Olá! Posso ajudar."), None);
+        assert_eq!(cited_file("versão 0.2.0 e 3.5 vezes"), None);
+    }
 }

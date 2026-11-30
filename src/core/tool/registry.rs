@@ -108,6 +108,22 @@ impl Registry {
         self
     }
 
+    // A ferramenta está registrada (ligada ou não pelo modo Plan).
+    pub fn contains(&self, name: &str) -> bool {
+        self.find(name).is_some()
+    }
+
+    // O problema dos argumentos de uma chamada, pelo schema que a ferramenta declara; `None` se estão
+    // certos ou se a ferramenta não existe. É a mesma conferência que `execute` faz antes de rodar.
+    pub fn argument_problem(&self, name: &str, args: &Value) -> Option<String> {
+        super::args::check(&self.find(name)?.spec().parameters, args).err()
+    }
+
+    // Ver `Tool::repair`. `None` também quando a ferramenta não existe.
+    pub fn repair(&self, ctx: &ToolContext, name: &str, args: &Value) -> Option<(Value, String)> {
+        self.find(name)?.repair(ctx, args)
+    }
+
     pub fn execute(&self, ctx: &ToolContext, name: &str, args: &Value) -> Outcome {
         match self.find(name) {
             Some(tool) if self.plan && !tool.call_annotations(args).read_only => Outcome::Error(format!(

@@ -16,14 +16,6 @@ use std::time::{Duration, Instant};
 const MARKER: &str = "welcomed";
 const MOON: Color = Color::Rgb(230, 226, 211);
 const SEA: Color = Color::Rgb(47, 79, 120);
-// As peças de `assets/bitclaw-bricks.svg`, com as mesmas cores: (pinos, cor, e coluna e linha relativas
-// ao mascote na escala 2 e na escala 1). A vermelha está junto da pinça, sendo encaixada.
-const BRICKS: [(&str, Color, (isize, isize), (isize, isize)); 4] = [
-    (".#..#.", Color::Rgb(240, 68, 56), (21, 2), (12, 1)),
-    (".#..#.", Color::Rgb(57, 133, 245), (30, -2), (20, -2)),
-    ("..#...", Color::Rgb(54, 179, 126), (40, 1), (29, 0)),
-    (".#..#.", Color::Rgb(164, 122, 224), (30, 4), (20, 2)),
-];
 // Largura máxima da cena: acima disso ela fica centralizada, sem esticar.
 const SCENE_MAX: usize = 72;
 // Cada uma cabe em 40 colunas, com a margem.
@@ -113,7 +105,7 @@ fn put(cv: &mut Canvas, x: usize, y: usize, art: &[String], color: Color) {
     }
 }
 
-// Céu com estrelas, lua crescente, mar ao fundo, o mascote com as peças coloridas e o chão pontilhado.
+// Céu com estrelas, lua crescente, mar ao fundo, o mascote e o chão pontilhado.
 // O mar é desenhado antes do mascote: passa por trás dele e aparece entre as patas.
 fn scene(width: usize, scale: usize, ms: u128) -> Vec<Line<'static>> {
     let w = width.min(SCENE_MAX);
@@ -138,15 +130,6 @@ fn scene(width: usize, scale: usize, ms: u128) -> Vec<Line<'static>> {
     }
     let (cx, cy) = (w / 10, sky);
     put(&mut cv, cx, cy, &crab, YELLOW);
-    // Na escala 1 as peças encolhem junto: corpo de um pixel.
-    let body = if scale == 2 { 3 } else { 1 };
-    for (studs, color, big, small) in BRICKS {
-        let (dx, dy) = if scale == 2 { big } else { small };
-        let (x, y) = (cx as isize + dx, cy as isize + dy);
-        if x >= 0 && y >= 0 && x as usize + studs.len() <= w {
-            put(&mut cv, x as usize, y as usize, &brand::brick(studs, body), color);
-        }
-    }
     for cell in cv[h - 1].iter_mut() {
         *cell = ('.', DIM);
     }
@@ -246,7 +229,7 @@ mod tests {
         let crab = brand::crab_scaled(1, true);
         assert!(rows[4].contains(crab[0].trim()), "o mascote começa logo abaixo do céu");
         let big = plain(&scene(100, 2, 0)).join("\n");
-        assert!(big.contains("▄█▄▄█▄") && big.contains("██████"), "as peças coloridas aparecem: {big}");
+        assert!(big.contains('█'), "o mascote grande aparece: {big}");
     }
 
     #[test]

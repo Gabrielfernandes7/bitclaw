@@ -67,7 +67,14 @@ pub(super) struct Transcript {
     pub(super) selection: Option<Selection>,
     // A abertura já saiu do histórico (passou de `MAX_LINES`): não há mais cabeçalho para atualizar.
     head_lost: bool,
+    // Onde começa cada bloco de alteração das prévias (índices em `lines`), em ordem, para `ctrl+n`/`ctrl+p`.
+    marks: Vec<usize>,
+    // O último salto: o bloco e a rolagem em que ele deixou a conversa. Rolou depois, vale a posição.
+    jumped: Option<(usize, usize)>,
 }
+
+// Linhas acima do bloco que o salto deixa à vista, para ver onde a alteração cai.
+const JUMP_CONTEXT: usize = 2;
 
 impl Transcript {
     pub(super) fn push(&mut self, lines: Vec<Line<'static>>) {
@@ -93,6 +100,8 @@ impl Transcript {
             self.head_lost = true;
             self.width = 0;
             self.selection = None;
+            self.marks = self.marks.iter().filter_map(|m| m.checked_sub(extra)).collect();
+            self.jumped = None;
             self.folds.retain_mut(|f| {
                 f.at = match f.at.checked_sub(extra) {
                     Some(at) => at,
@@ -101,6 +110,41 @@ impl Transcript {
                 true
             });
         }
+    }
+
+    // Linhas com blocos de alteração: `hunks` são os índices, em `lines`, onde cada bloco começa.
+    pub(super) fn push_marked(&mut self, lines: Vec<Line<'static>>, hunks: &[usize]) {
+        let base = self.lines.len();
+        self.marks.extend(hunks.iter().filter(|&&h| h < lines.len()).map(|h| base + h));
+        self.jumped = None;
+        self.push(lines);
+    }
+
+    pub(super) fn has_changes(&self) -> bool {
+        !self.marks.is_empty()
+    }
+
+    // Leva a conversa ao próximo (`forward`) ou ao anterior bloco de alteração, numa área de `height`
+    // linhas. Devolve a posição do bloco (contada de 1) e o total, ou `None` se não há para onde ir.
+    pub(super) fn jump(&mut self, forward: bool, height: usize) -> Option<(usize, usize)> {
+        if self.width == 0 || self.marks.is_empty() {
+            return None;
+        }
+        // A primeira linha quebrada de cada bloco: `row_line` é crescente.
+        let rows: Vec<usize> = self.marks.iter().map(|&m| self.row_line.partition_point(|&l| l < m)).collect();
+        let current = self.jumped.filter(|&(_, back)| back == self.scroll_back).map(|(i, _)| i);
+        let top = self.first_visible(height);
+        let target = match (current, forward) {
+            (Some(i), true) => (i + 1 < rows.len()).then_some(i + 1),
+            (Some(i), false) => i.checked_sub(1),
+            // Sem salto recente, parte do que está na tela: adiante é abaixo do topo; antes inclui o visível.
+            (None, true) => rows.iter().position(|&r| r > top + JUMP_CONTEXT),
+            (None, false) => rows.iter().rposition(|&r| r < top + height),
+        }?;
+        let first = rows[target].saturating_sub(JUMP_CONTEXT);
+        self.scroll_back = self.rows.len().saturating_sub(first + height).min(self.max_back(height));
+        self.jumped = Some((target, self.scroll_back));
+        Some((target + 1, rows.len()))
     }
 
     // Um bloco fechado: só o cabeçalho aparece até alguém abri-lo (clique ou ctrl+o).
@@ -143,6 +187,7 @@ impl Transcript {
             for f in &mut self.folds[i + 1..] {
                 f.at -= n;
             }
+            self.marks.iter_mut().filter(|m| **m > at).for_each(|m| *m -= n);
         } else {
             let detail = self.folds[i].detail.clone();
             self.lines.splice(at + 1..at + 1, detail);
@@ -151,6 +196,7 @@ impl Transcript {
             for f in &mut self.folds[i + 1..] {
                 f.at += n;
             }
+            self.marks.iter_mut().filter(|m| **m > at).for_each(|m| *m += n);
         }
         self.width = 0;
     }
@@ -357,6 +403,35 @@ mod tests {
         t.replace_head(vec![Line::from("cabeçalho")]);
         t.layout(40);
         assert!(t.visible(3).iter().all(|l| text(l) != "cabeçalho"), "linhas de outro conteúdo não viram cabeçalho");
+    }
+
+    #[test]
+    fn ctrl_n_and_ctrl_p_walk_the_change_hunks() {
+        let mut t = Transcript::default();
+        t.layout(40);
+        let block = |tag: &str| -> Vec<Line<'static>> {
+            let mut lines: Vec<Line<'static>> = (0..10).map(|i| Line::from(format!("{tag} {i}"))).collect();
+            lines.push(Line::from(format!("- {tag}")));
+            lines
+        };
+        t.push_marked(block("a"), &[10]);
+        t.push_fold(Line::from("▸ passo"), Line::from("▾ passo"), vec![Line::from("  detalhe"); 3]);
+        t.push_marked(block("b"), &[10]);
+        t.push((0..10).map(|i| Line::from(format!("fim {i}"))).collect());
+        let top = |t: &Transcript| text(&t.visible(5)[JUMP_CONTEXT]);
+        assert_eq!(t.jump(true, 5), None, "no fim, nada adiante");
+        assert_eq!(t.jump(false, 5), Some((2, 2)), "o mais recente primeiro");
+        assert_eq!(top(&t), "- b", "o bloco fica perto do topo, com contexto acima");
+        assert_eq!(t.jump(false, 5), Some((1, 2)));
+        assert_eq!(top(&t), "- a");
+        assert_eq!(t.jump(false, 5), None, "antes do primeiro não há nada");
+        assert_eq!(t.jump(true, 5), Some((2, 2)));
+        // Abrir um bloco de passos no meio desloca as alterações de baixo, e o salto acompanha.
+        assert!(t.toggle_at_row(11));
+        t.layout(40);
+        assert_eq!(t.jump(false, 5), Some((1, 2)));
+        assert_eq!(t.jump(true, 5), Some((2, 2)));
+        assert_eq!(top(&t), "- b");
     }
 
     #[test]

@@ -1,9 +1,9 @@
 //! Saída para a conversa: cabeçalho, avisos, prévias e relatório do turno.
 
-use super::{App, brand, markdown, theme::*, view::{self, aviso_line, note}};
+use super::{App, brand, diff, markdown, theme::*, view::{self, aviso_line, note}};
 use super::locked;
 use bitclaw::agent::{INTERRUPTED, TurnReport};
-use bitclaw::tools::{Preview, PreviewLine};
+use bitclaw::tools::{Outcome, Preview};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use std::io;
@@ -188,31 +188,13 @@ impl App {
         Ok(markdown::plain(text, width, Span::styled("  aviso: ", bold(ORANGE)), fg(ORANGE), &palette()))
     }
 
-    // Prévia de uma alteração, com diff colorido, antes de pedir a decisão.
-    // Com `runs` (executar um script), nenhuma linha é cortada: as longas são quebradas, para que nada
-    // do que será executado fique escondido além da borda do terminal.
+    // Prévia de uma alteração, com diff colorido (e o trecho que mudou em cada linha), antes de pedir a
+    // decisão. Cada bloco de alteração fica marcado na conversa, para `ctrl+n`/`ctrl+p` pularem entre eles.
     pub(super) fn print_preview(&mut self, preview: &Preview, runs: bool) -> io::Result<()> {
         let width = self.width()?.saturating_sub(4).max(10);
-        let rows = |t: &str| -> Vec<String> {
-            if !runs {
-                return vec![t.chars().take(width).collect()];
-            }
-            let chars: Vec<char> = t.chars().collect();
-            if chars.is_empty() { vec![String::new()] } else { chars.chunks(width).map(|c| c.iter().collect()).collect() }
-        };
-        let mut lines = vec![Line::from(Span::styled(format!("── {} ──", preview.title), bold(YELLOW)))];
-        for line in &preview.lines {
-            let (text, prefix, style) = match line {
-                PreviewLine::Context(t) => (t, "  ", fg(GRAY)),
-                PreviewLine::Removed(t) => (t, "- ", fg(RED)),
-                PreviewLine::Added(t) => (t, "+ ", fg(GREEN)),
-                PreviewLine::Note(t) => (t, "", fg(RED)),
-            };
-            for row in rows(text) {
-                lines.push(Line::from(Span::styled(format!("{prefix}{row}"), style)));
-            }
-        }
-        self.print(lines)
+        let (lines, hunks) = diff::preview_lines(preview, width, runs);
+        self.transcript.push_marked(lines, &hunks);
+        Ok(())
     }
 
     // Relatório do turno: o que sobrou depois dos passos (que já apareceram ao vivo), o texto do modelo e avisos.
@@ -222,7 +204,11 @@ impl App {
         for t in &report.trims {
             lines.push(note(&t.summary()));
         }
+        if let Some(text) = harness_note(&report.stats) {
+            lines.push(note(&text));
+        }
         if std::env::var_os("BITCLAW_STATS").is_some() {
+            lines.push(note(&report.stats.line()));
             let usage = report.tool_usage_line();
             if !usage.is_empty() {
                 lines.push(note(&usage));
@@ -248,8 +234,165 @@ impl App {
         for w in &report.warnings {
             lines.push(aviso_line(&w));
         }
+        if let Some(text) = receipt(report) {
+            lines.push(note(&text));
+        }
         lines.push(Line::default());
         self.print(lines)
+    }
+}
+
+// Recibo do turno, numa linha: o que as ferramentas fizeram de fato (não o que o modelo disse), quanto
+// levou e quanto gastou. `/undo` só aparece quando há arquivo que ele consegue desfazer.
+pub(super) fn receipt(report: &TurnReport) -> Option<String> {
+    let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+    let mut files: Vec<&str> = Vec::new();
+    let (mut dirs, mut commands) = (0, 0);
+    for a in report.actions.iter().filter(|a| a.mutates && matches!(a.outcome, Outcome::Done(_))) {
+        match a.args.get("path").and_then(|p| p.as_str()) {
+            _ if a.name == "create_dir" => dirs += 1,
+            Some(path) if !files.contains(&path) => files.push(path),
+            Some(_) => {}
+            None => commands += 1,
+        }
+    }
+    let refused = report.actions.iter().filter(|a| matches!(a.outcome, Outcome::Refused(_))).count();
+    let failed = report.actions.iter().filter(|a| matches!(a.outcome, Outcome::Error(_))).count();
+    let mut parts = Vec::new();
+    if !files.is_empty() {
+        parts.push(plural(files.len(), "arquivo alterado", "arquivos alterados"));
+    }
+    if dirs > 0 {
+        parts.push(plural(dirs, "pasta criada", "pastas criadas"));
+    }
+    if commands > 0 {
+        parts.push(plural(commands, "comando executado", "comandos executados"));
+    }
+    if parts.is_empty() && report.attempted_changes() {
+        parts.push("nada alterado".to_string());
+    }
+    if refused > 0 {
+        parts.push(plural(refused, "recusada", "recusadas"));
+    }
+    if failed > 0 {
+        parts.push(plural(failed, "falha", "falhas"));
+    }
+    let stats = &report.stats;
+    if !stats.elapsed.is_zero() {
+        parts.push(duration(stats.elapsed));
+    }
+    let tokens = stats.prompt_tokens + stats.output_tokens;
+    if tokens > 0 {
+        parts.push(format!("{} tokens", thousands(tokens)));
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    if !files.is_empty() {
+        parts.push("/undo desfaz".to_string());
+    }
+    Some(format!("↳ {}", parts.join(" · ")))
+}
+
+// "3,2 s" abaixo de dez segundos, "14 s" até um minuto, "2 min 5 s" depois.
+fn duration(d: std::time::Duration) -> String {
+    let secs = d.as_secs_f64();
+    if secs < 10.0 {
+        format!("{secs:.1} s").replace('.', ",")
+    } else if secs < 60.0 {
+        format!("{} s", secs as u64)
+    } else {
+        format!("{} min {} s", secs as u64 / 60, secs as u64 % 60)
+    }
+}
+
+// "861", "1,2k", "15k": o bastante para comparar turnos sem ler os dígitos.
+fn thousands(n: u64) -> String {
+    match n {
+        0..1000 => n.to_string(),
+        1000..10_000 => format!("{:.1}k", n as f64 / 1000.0).replace('.', ","),
+        _ => format!("{}k", (n as f64 / 1000.0).round() as u64),
+    }
+}
+
+#[cfg(test)]
+mod receipt_tests {
+    use super::*;
+    use bitclaw::agent::Action;
+    use serde_json::json;
+    use std::time::Duration;
+
+    fn action(name: &str, path: Option<&str>, mutates: bool, outcome: Outcome) -> Action {
+        let args = path.map_or(json!({}), |p| json!({ "path": p }));
+        Action { name: name.into(), args, outcome, mutates }
+    }
+
+    #[test]
+    fn the_receipt_counts_what_the_tools_did() {
+        let mut report = TurnReport { actions: vec![
+            action("read_file", Some("a.rs"), false, Outcome::Done("…".into())),
+            action("edit_file", Some("a.rs"), true, Outcome::Done("ok".into())),
+            action("edit_file", Some("a.rs"), true, Outcome::Done("ok".into())),
+            action("create_file", Some("b.rs"), true, Outcome::Done("ok".into())),
+            action("delete_file", Some("c.rs"), true, Outcome::Refused("não".into())),
+            action("read_file", Some("x"), false, Outcome::Error("não existe".into())),
+        ], ..Default::default() };
+        report.stats.elapsed = Duration::from_millis(14_300);
+        report.stats.prompt_tokens = 1_100;
+        report.stats.output_tokens = 134;
+        assert_eq!(
+            receipt(&report).unwrap(),
+            "↳ 2 arquivos alterados · 1 recusada · 1 falha · 14 s · 1,2k tokens · /undo desfaz"
+        );
+    }
+
+    #[test]
+    fn without_a_file_changed_there_is_no_undo() {
+        let mut report = TurnReport { actions: vec![action("edit_file", Some("a.rs"), true, Outcome::Refused("não".into()))], ..Default::default() };
+        report.stats.elapsed = Duration::from_millis(3_250);
+        assert_eq!(receipt(&report).unwrap(), "↳ nada alterado · 1 recusada · 3,2 s");
+        report.actions = vec![action("run_command", None, true, Outcome::Done("ok".into()))];
+        assert_eq!(receipt(&report).unwrap(), "↳ 1 comando executado · 3,2 s", "comando não se desfaz");
+        assert_eq!(receipt(&TurnReport::default()), None, "turno sem nada medido não ganha recibo");
+    }
+
+    #[test]
+    fn durations_and_token_counts_read_at_a_glance() {
+        assert_eq!(duration(Duration::from_secs(125)), "2 min 5 s");
+        assert_eq!(thousands(861), "861");
+        assert_eq!(thousands(15_400), "15k");
+    }
+}
+
+// O que o BitClaw fez por conta própria para o modelo pequeno acertar o turno: conserto de argumento,
+// chamada escrita como texto, repetição e chamada barrada. Fica invisível sem isto, e é o que mais
+// ajuda a entender por que um SLM "funcionou". Vazio quando o modelo acertou sozinho.
+pub(super) fn harness_note(stats: &bitclaw::agent::TurnStats) -> Option<String> {
+    let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+    let parts: Vec<String> = [
+        (stats.repaired, "chamada consertada", "chamadas consertadas"),
+        (stats.from_text, "chamada reconhecida no texto", "chamadas reconhecidas no texto"),
+        (stats.suppressed, "leitura repetida evitada", "leituras repetidas evitadas"),
+        (stats.blocked, "chamada barrada", "chamadas barradas"),
+    ]
+    .into_iter()
+    .filter(|(n, ..)| *n > 0)
+    .map(|(n, one, many)| plural(n, one, many))
+    .collect();
+    (!parts.is_empty()).then(|| format!("↳ BitClaw ajudou: {}", parts.join(" · ")))
+}
+
+#[cfg(test)]
+mod harness_tests {
+    use super::*;
+
+    #[test]
+    fn the_harness_note_lists_only_what_happened() {
+        let mut stats = bitclaw::agent::TurnStats::default();
+        assert_eq!(harness_note(&stats), None, "modelo acertou sozinho");
+        stats.repaired = 1;
+        stats.blocked = 2;
+        assert_eq!(harness_note(&stats).unwrap(), "↳ BitClaw ajudou: 1 chamada consertada · 2 chamadas barradas");
     }
 }
 

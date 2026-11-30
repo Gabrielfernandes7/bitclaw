@@ -16,9 +16,15 @@ pub struct AgentConfig {
     // Pasta com skills (subpastas com SKILL.md), relativa ao diretório de execução. Sem valor, não há skills.
     #[serde(default)]
     pub skills_dir: Option<String>,
+    // Recuperadores que anexam pistas à tarefa antes do turno, pelos nomes (o toolkit os resolve, como as
+    // ferramentas). Sem valor, o que o app usa por padrão; lista vazia desliga.
+    #[serde(default)]
+    pub retrieval: Option<Vec<String>>,
     pub model: ModelConfig,
     #[serde(default)]
     pub limits: LimitsConfig,
+    #[serde(default)]
+    pub memory: MemoryConfig,
     // Seções de provedor (`[ollama]`, `[openrouter]`...). O core não as interpreta: cada adaptador
     // lê a sua com `provider_section`. Qualquer chave que não seja tabela é campo desconhecido.
     #[serde(flatten)]
@@ -60,6 +66,17 @@ pub struct LimitsConfig {
     pub max_tool_output: usize,
     // Depois de alterar, roda a verificação do projeto e devolve o problema ao modelo.
     pub verify: bool,
+}
+
+// Memória operacional da sessão (`core::memory`). Ela sempre registra o que rodou; estas chaves dizem o
+// que volta ao modelo. Desligadas por padrão até a avaliação mostrar ganho (ver docs/MEMORIA.md).
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields, default)]
+pub struct MemoryConfig {
+    // Na tarefa seguinte, anexa os fatos (lido, alterado, falhou, onde o turno parou) que já saíram da conversa.
+    pub note: bool,
+    // Um resultado de leitura idêntico a um que já está no histórico volta como uma referência curta.
+    pub dedup: bool,
 }
 
 fn default_context_window() -> u32 {
@@ -115,6 +132,9 @@ impl AgentConfig {
         }
         if self.system_prompt.trim().is_empty() {
             return Err("configuração: 'system_prompt' não pode ser vazio".into());
+        }
+        if self.retrieval.iter().flatten().any(|r| r.trim().is_empty()) {
+            return Err("configuração: 'retrieval' não pode ter nome vazio".into());
         }
         if self.skills_dir.as_deref().is_some_and(|d| d.trim().is_empty()) {
             return Err("configuração: 'skills_dir' não pode ser vazio".into());
@@ -177,6 +197,26 @@ name = "m"
         assert!(cfg.providers.is_empty());
         assert!(!cfg.model.think, "o raciocínio começa desligado");
         assert_eq!(cfg.limits, LimitsConfig::default());
+    }
+
+    #[test]
+    fn memory_and_retrieval_default_to_the_measured_behavior() {
+        let cfg = AgentConfig::from_toml(&minimal("")).unwrap();
+        assert_eq!(cfg.memory, MemoryConfig::default());
+        assert!(!cfg.memory.note && !cfg.memory.dedup);
+        assert_eq!(cfg.retrieval, None);
+    }
+
+    #[test]
+    fn memory_and_retrieval_are_read_and_checked() {
+        let text = "retrieval = [\"symbols\", \"mentions\"]\n".to_string() + &minimal("") + "\n[memory]\nnote = true\ndedup = true\n";
+        let cfg = AgentConfig::from_toml(&text).unwrap();
+        assert!(cfg.memory.note && cfg.memory.dedup);
+        assert_eq!(cfg.retrieval.as_deref(), Some(&["symbols".to_string(), "mentions".to_string()][..]));
+        assert!(cfg.providers.is_empty(), "[memory] não é seção de provedor");
+        let err = AgentConfig::from_toml(&(minimal("") + "\n[memory]\nnotas = true\n")).unwrap_err();
+        assert!(err.contains("notas"), "{err}");
+        assert!(AgentConfig::from_toml(&("retrieval = [\" \"]\n".to_string() + &minimal(""))).is_err());
     }
 
     #[test]

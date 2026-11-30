@@ -10,7 +10,7 @@ pub(super) struct Cmd {
     pub(super) usage: &'static str,
 }
 
-pub(super) const COMMANDS: [Cmd; 18] = [
+pub(super) const COMMANDS: [Cmd; 20] = [
     Cmd { name: "/help", aliases: &[], desc: "mostra os comandos e as teclas", usage: "" },
     Cmd { name: "/model", aliases: &[], desc: "troca o modelo: load <nome>, show [nome] ou busca entre os instalados", usage: "<load|show> [nome]" },
     Cmd { name: "/effort", aliases: &[], desc: "esforço de raciocínio: só os níveis que o modelo aceita", usage: "<off|low|medium|high>" },
@@ -19,12 +19,14 @@ pub(super) const COMMANDS: [Cmd; 18] = [
     Cmd { name: "/init", aliases: &[], desc: "cria o AGENTS.md com o resumo verificável do projeto", usage: "" },
     Cmd { name: "/plan", aliases: &[], desc: "modo Plan: só leitura, nada é alterado nem executado. Sem argumento, alterna", usage: "[on|off]" },
     Cmd { name: "/soul", aliases: &[], desc: "mostra o SOUL.md em vigor (quem o agente é para você); `bitclaw soul` refaz as perguntas", usage: "" },
-    Cmd { name: "/clear", aliases: &[], desc: "apaga o histórico e mantém o prompt do sistema", usage: "" },
+    Cmd { name: "/clear", aliases: &[], desc: "apaga o histórico e a memória da sessão e mantém o prompt do sistema", usage: "" },
+    Cmd { name: "/memory", aliases: &["/memoria"], desc: "memória da sessão: o que as ferramentas leram, alteraram ou falharam, turno a turno", usage: "" },
     Cmd { name: "/think", aliases: &[], desc: "liga ou desliga o raciocínio do modelo (gasta mais contexto)", usage: "" },
     Cmd { name: "/skills", aliases: &[], desc: "abre as skills para ligar e desligar", usage: "" },
     Cmd { name: "/skill", aliases: &[], desc: "baixa uma skill de um repositório git: install <dono/repo> [--path pasta], depois yes ou no", usage: "<install|yes|no> [dono/repo]" },
     Cmd { name: "/openrouter", aliases: &[], desc: "configura o OpenRouter (chave, modelo, agente) como em `bitclaw openrouter` e reabre com ele", usage: "" },
     Cmd { name: "/status", aliases: &[], desc: "versão, modelo, contexto e estatísticas da sessão", usage: "" },
+    Cmd { name: "/notify", aliases: &[], desc: "avisa pelo terminal, quando a janela está fora de foco, de aprovação pendente e de tarefa concluída", usage: "[on|off]" },
     Cmd { name: "/undo", aliases: &[], desc: "desfaz as alterações do último turno (arquivos criados, editados ou removidos)", usage: "" },
     Cmd { name: "/restart-dev", aliases: &[], desc: "recompila e reabre o BitClaw com as alterações do código (desenvolvimento)", usage: "" },
     Cmd { name: "/welcome-dev", aliases: &[], desc: "reabre o BitClaw como na primeira vez, com a tela de boas-vindas (não apaga nada)", usage: "" },
@@ -52,7 +54,7 @@ fn visible_with(has_source: bool) -> impl Iterator<Item = &'static Cmd> {
 }
 
 // Comandos que aceitam um argumento depois do nome (`/model <id>`, `/effort <nível>`).
-pub(super) const ARG_COMMANDS: &[&str] = &["/model", "/effort", "/context", "/temp", "/skill", "/plan"];
+pub(super) const ARG_COMMANDS: &[&str] = &["/model", "/effort", "/context", "/temp", "/skill", "/plan", "/notify"];
 
 // O que um comando de ajuste (`/context`, `/temp`) pede: mostrar o valor, voltar ao padrão ou trocar.
 #[derive(Debug, PartialEq)]
@@ -166,9 +168,66 @@ pub(super) fn keyword_ranges(line: &str) -> Vec<(usize, usize)> {
     out
 }
 
+// Letra sem acento e minúscula, para "memoria" achar "memória".
+fn fold(c: char) -> char {
+    let c = c.to_lowercase().next().unwrap_or(c);
+    match c {
+        'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+        'ú' | 'ù' | 'û' | 'ü' => 'u',
+        'ç' => 'c',
+        _ => c,
+    }
+}
+
+// Busca difusa por subsequência: as letras de `query` aparecem em `text` nessa ordem, não
+// necessariamente juntas ("mdl" acha "/model"). Mais pontos para letras seguidas e para começo de
+// palavra; menos para quem começa tarde. `None` se não casa. Espaços na busca são ignorados.
+pub(super) fn fuzzy_score(query: &str, text: &str) -> Option<i32> {
+    let query: Vec<char> = query.chars().filter(|c| !c.is_whitespace()).map(fold).collect();
+    if query.is_empty() {
+        return Some(0);
+    }
+    let text: Vec<char> = text.chars().map(fold).collect();
+    let (mut score, mut q, mut last) = (0i32, 0usize, None::<usize>);
+    for (i, &c) in text.iter().enumerate() {
+        if q == query.len() {
+            break;
+        }
+        if c != query[q] {
+            continue;
+        }
+        score += 1;
+        if last.is_some_and(|l| l + 1 == i) {
+            score += 4;
+        }
+        if i == 0 || !text[i - 1].is_alphanumeric() {
+            score += 3;
+        }
+        if q == 0 {
+            score -= (i as i32).min(10);
+        }
+        last = Some(i);
+        q += 1;
+    }
+    (q == query.len()).then_some(score)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fuzzy_search_matches_letters_in_order() {
+        assert!(fuzzy_score("mdl", "/model").is_some());
+        assert!(fuzzy_score("ldm", "/model").is_none(), "fora de ordem não casa");
+        assert!(fuzzy_score("memoria", "/memory: memória da sessão").is_some(), "sem acento acha com acento");
+        assert_eq!(fuzzy_score("", "qualquer"), Some(0));
+        assert!(fuzzy_score("te", "/temp").unwrap() > fuzzy_score("te", "/context").unwrap(), "começo de palavra vale mais");
+        assert!(fuzzy_score("mo", "/model").unwrap() > fuzzy_score("mo", "/memory").unwrap(), "letras seguidas valem mais");
+    }
 
     #[test]
     fn model_arguments_parse_into_actions() {

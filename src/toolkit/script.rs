@@ -375,7 +375,7 @@ fn join_output(stdout: &[u8], stderr: &[u8]) -> String {
         }
         let omitted = text.len() - cut;
         text.truncate(cut);
-        text.push_str(&format!("\n[saída cortada: {omitted} bytes omitidos]"));
+        text.push_str(&format!("\n[saída cortada: {omitted} bytes omitidos; para ler o resto, sed -n 'N,Mp' arquivo com as linhas que faltam]"));
     }
     text
 }

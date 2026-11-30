@@ -104,6 +104,33 @@ pub(super) fn walk(root: &Path, start: &Path, with_dirs: bool) -> Walk {
     walk
 }
 
+// Arquivos do projeto com o mesmo nome do último componente de `rel` (sem diferenciar maiúsculas), fora o
+// próprio `rel`, em ordem estável. Serve para consertar ou sugerir um caminho que não existe.
+pub(super) fn same_name(root: &Path, rel: &str) -> Vec<String> {
+    let Some(name) = Path::new(rel).file_name().and_then(|n| n.to_str()).map(str::to_lowercase) else { return Vec::new() };
+    let rel = rel.trim_start_matches("./");
+    walk(root, root, false)
+        .entries
+        .iter()
+        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.to_lowercase() == name))
+        .map(|p| relative(root, p))
+        .filter(|p| p != rel)
+        .collect()
+}
+
+// Pista para um caminho que não existe: onde há arquivos com o mesmo nome. Vazia se não há nenhum.
+pub(super) fn same_name_hint(root: &Path, rel: &str) -> String {
+    const SHOWN: usize = 5;
+    match same_name(root, rel).as_slice() {
+        [] => String::new(),
+        [only] => format!(" O único arquivo do projeto com esse nome é '{only}': use path \"{only}\"."),
+        many => {
+            let more = if many.len() > SHOWN { format!(" (e mais {})", many.len() - SHOWN) } else { String::new() };
+            format!(" Arquivos do projeto com esse nome: {}{more}.", many.iter().take(SHOWN).cloned().collect::<Vec<_>>().join(", "))
+        }
+    }
+}
+
 // Caminho relativo à raiz, com `/` em qualquer sistema.
 pub(super) fn relative(root: &Path, path: &Path) -> String {
     let rel = path.strip_prefix(root).unwrap_or(path);

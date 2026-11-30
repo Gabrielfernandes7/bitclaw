@@ -164,7 +164,11 @@ pub fn run(
             }
             "/clear" => {
                 session.clear();
-                println!("contexto limpo; o prompt do sistema foi mantido.\n");
+                println!("contexto e memória da sessão limpos; o prompt do sistema foi mantido.\n");
+                continue;
+            }
+            "/memory" | "/memoria" => {
+                println!("{}\n", session.memory().summary());
                 continue;
             }
             _ => {}
@@ -182,8 +186,13 @@ fn print_report(report: &TurnReport) {
     for t in &report.trims {
         println!("{}", t.summary());
     }
-    if std::env::var_os("BITCLAW_STATS").is_some() && !report.actions.is_empty() {
-        println!("{}", report.tool_usage_line());
+    // `BITCLAW_STATS=1`: as medidas do turno numa linha `chave=valor` (lida por `scripts/eval.sh`) e o
+    // quanto cada ferramenta devolveu ao modelo. Vêm antes das ações, para não se misturar à resposta.
+    if std::env::var_os("BITCLAW_STATS").is_some() {
+        println!("{}", report.stats.line());
+        if !report.actions.is_empty() {
+            println!("{}", report.tool_usage_line());
+        }
     }
     for a in &report.actions {
         let target = a.args.get("path").and_then(Value::as_str).unwrap_or("");

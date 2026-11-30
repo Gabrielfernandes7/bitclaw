@@ -4,6 +4,7 @@ mod effort_panel;
 mod info;
 mod keys;
 mod model_picker;
+mod palette;
 mod picker;
 mod status;
 mod status_panel;
@@ -11,6 +12,7 @@ mod status_panel;
 pub(in crate::app::tui) use self::effort_panel::*;
 pub(in crate::app::tui) use self::info::*;
 pub(in crate::app::tui) use self::model_picker::*;
+pub(in crate::app::tui) use self::palette::*;
 pub(in crate::app::tui) use self::picker::*;
 pub(in crate::app::tui) use self::status::*;
 pub(in crate::app::tui) use self::status_panel::*;
@@ -43,6 +45,9 @@ pub(in crate::app::tui) fn note(text: &str) -> Line<'static> {
 // Altura da faixa do mascote.
 pub(in crate::app::tui) const MASCOT_ROWS: u16 = 3;
 
+// Colunas entre a imagem do mascote e o texto, no caminho gráfico (iTerm2): mais que nos caracteres.
+pub(in crate::app::tui) const GRAPHIC_GAP: usize = 3;
+
 // Linhas em branco acima do mascote, para o cabeçalho não encostar no topo do terminal.
 pub(in crate::app::tui) const TOP_GAP: u16 = 1;
 
@@ -58,6 +63,8 @@ pub(in crate::app::tui) struct View<'a> {
     pub(in crate::app::tui) model_picker: Option<&'a ModelPicker>,
     // Painel `/effort`, se estiver aberto.
     pub(in crate::app::tui) effort_panel: Option<&'a EffortPanel>,
+    // Paleta de comandos (`ctrl+k`), se estiver aberta.
+    pub(in crate::app::tui) palette: Option<&'a CommandPalette>,
     // Painel `/status`, se estiver aberto, e as estatísticas que ele mostra.
     pub(in crate::app::tui) status_panel: Option<&'a StatusPanel>,
     pub(in crate::app::tui) stats: &'a SessionStats,
@@ -93,9 +100,12 @@ pub(in crate::app::tui) fn mascot_size(settings: &Settings) -> (u16, u16) {
     if settings.cells { (brand::cell_width(), brand::CELL_ROWS) } else { (brand::WIDTH, MASCOT_ROWS) }
 }
 
-// Onde o mascote fica dentro da área fixa. Em janelas estreitas ele some e só sobra o status.
+// Largura mínima da janela para o mascote ao lado do texto. Abaixo disso o texto do modelo não cabe ao lado dele.
+const MASCOT_MIN_WIDTH: u16 = 80;
+
+// Onde o mascote fica dentro da área fixa. Em janelas estreitas ele some inteiro e só sobra o status.
 pub(in crate::app::tui) fn mascot_rect(area: Rect, (w, h): (u16, u16)) -> Option<Rect> {
-    (area.width >= w + 2 + 12 && area.height >= h).then(|| Rect::new(area.x, area.y, w, h))
+    (area.width >= MASCOT_MIN_WIDTH.max(w + 2 + 12) && area.height >= h).then(|| Rect::new(area.x, area.y, w, h))
 }
 
 // Linhas da abertura (a folga e o mascote com o nome, o projeto e o modelo ao lado). São as primeiras
@@ -150,7 +160,7 @@ pub(in crate::app::tui) fn banner_lines(settings: &Settings, stats: &SessionStat
         } else if settings.graphics {
             let pad = " ".repeat(mw as usize);
             for i in 0..mh as usize {
-                let mut spans = vec![Span::raw(pad.clone()), Span::raw("  ")];
+                let mut spans = vec![Span::raw(pad.clone()), Span::raw(" ".repeat(GRAPHIC_GAP))];
                 if let Some(h) = head.get(i) {
                     spans.extend(h.spans.iter().cloned());
                 }
@@ -176,6 +186,8 @@ pub(in crate::app::tui) fn banner_lines(settings: &Settings, stats: &SessionStat
 fn panel_height(v: &View) -> Option<u16> {
     let rows = if v.effort_panel.is_some() {
         EFFORT_PANEL_ROWS
+    } else if let Some(p) = v.palette {
+        picker_height(palette_rows(p).len())
     } else if let Some(mp) = v.model_picker {
         picker_height(model_rows(mp).len())
     } else if let Some(p) = v.picker {
@@ -216,6 +228,8 @@ pub(in crate::app::tui) fn draw(f: &mut Frame, v: &View) -> Rect {
 fn draw_panel(f: &mut Frame, v: &View, area: Rect) {
     if let Some(panel) = v.effort_panel {
         draw_effort_panel(f, area, panel);
+    } else if let Some(palette) = v.palette {
+        draw_palette(f, area, palette);
     } else if let Some(models) = v.model_picker {
         draw_model_picker(f, area, v.settings, models);
     } else if let Some(picker) = v.picker {
@@ -352,16 +366,41 @@ fn draw_composer(f: &mut Frame, v: &View, area: Rect) {
         f.render_widget(Paragraph::new(rows), menu);
     }
 
-    // Rodapé: modelo, modo e contexto à esquerda; atalhos à direita, na versão que couber.
-    let model_id = locked(&v.settings.model).id.clone();
-    // O modo só aparece quando é o diferente do normal (`--yes`, "Automático"); o padrão fica implícito.
-    let plan = v.settings.plan.load(std::sync::atomic::Ordering::Relaxed);
-    let mode = match (plan, v.settings.auto_yes) {
-        (true, _) => "Plano · ",
-        (false, true) => "Automático · ",
-        (false, false) => "",
+    draw_status_bar(f, v, footer);
+}
+
+// O modo do agente, a etiqueta que abre a barra de estado. Sempre à vista: é o que diz se uma
+// alteração pede aprovação (Normal), passa sozinha (Automático) ou nem pode acontecer (Plano).
+pub(in crate::app::tui) fn mode_badge(plan: bool, auto_yes: bool) -> Span<'static> {
+    let (label, color) = match (plan, auto_yes) {
+        (true, _) => ("PLANO", KEYWORD),
+        (false, true) => ("AUTOMÁTICO", ORANGE),
+        (false, false) => ("NORMAL", GRAY),
     };
-    let mut info = vec![Span::styled(format!("{model_id} · {mode}"), fg(GRAY))];
+    // Vídeo reverso: sem cor, a etiqueta continua se destacando do resto da linha.
+    Span::styled(format!(" {label} "), bold(color).add_modifier(ratatui::style::Modifier::REVERSED))
+}
+
+// Os atalhos da barra, do mais completo ao mais curto, conforme o estado: cada um diz o que dá para
+// fazer agora, não tudo o que existe.
+fn status_hints(v: &View) -> &'static [&'static str] {
+    match v.work {
+        _ if !v.mentions.is_empty() => &["↑↓ escolhe · tab ou enter completa · esc fecha", "tab completa · esc fecha", ""],
+        _ if !v.menu.is_empty() => &["↑↓ escolhe · tab completa · enter executa", "tab completa · enter executa", ""],
+        None => &["enter envia · / ou ctrl+k comandos · shift+enter nova linha", "enter envia · ctrl+k comandos", "ctrl+k comandos", ""],
+        // As teclas da decisão já estão no compositor; aqui fica como rever a prévia antes de responder.
+        Some(w) if w.approval.is_some() => &["ctrl+n/p percorre as alterações", "ctrl+n/p alterações", ""],
+        Some(_) => &["esc interrompe · ctrl+n/p alterações", "esc interrompe", ""],
+    }
+}
+
+// Barra de estado em três zonas: o modo à esquerda; modelo, esforço e contexto no meio; à direita os
+// atalhos do momento, na versão que couber (ou um aviso curto, como "copiado", por alguns instantes).
+fn draw_status_bar(f: &mut Frame, v: &View, footer: Rect) {
+    let plan = v.settings.plan.load(std::sync::atomic::Ordering::Relaxed);
+    let mut info = vec![mode_badge(plan, v.settings.auto_yes), Span::raw(" ")];
+    let model_id = locked(&v.settings.model).id.clone();
+    info.push(Span::styled(format!("{model_id} · "), fg(GRAY)));
     let effort = *locked(&v.settings.effort);
     if !effort.is_off() {
         info.push(Span::styled(format!("esforço {}", effort.as_str()), fg(YELLOW)));
@@ -371,6 +410,7 @@ fn draw_composer(f: &mut Frame, v: &View, area: Rect) {
     match v.usage {
         Some(u) => {
             let color = if u.percent >= 90.0 { RED } else if u.percent >= 70.0 { YELLOW } else { GREEN };
+            info.push(Span::styled(format!("{} ", context_bar(u.percent, 6)), fg(color)));
             info.push(Span::styled(format!("{:.0}%", u.percent), fg(color)));
             info.push(Span::styled(format!(" ({}/{})", u.tokens, u.window), fg(GRAY)));
         }
@@ -378,16 +418,7 @@ fn draw_composer(f: &mut Frame, v: &View, area: Rect) {
     }
     let info_width: usize = info.iter().map(Span::width).sum();
     let room = (footer.width as usize).saturating_sub(info_width + 2);
-    let hints: &[&str] = match v.work {
-        _ if !v.mentions.is_empty() => &["↑↓ escolhe · tab ou enter completa · esc fecha", "tab completa · esc fecha", ""],
-        _ if !v.menu.is_empty() => &["↑↓ escolhe · tab completa · enter executa", "tab completa · enter executa", ""],
-        None => &["enter envia · shift+enter nova linha · / comandos", "enter envia · / comandos", ""],
-        // A pergunta e as teclas já estão no compositor; o rodapé não repete.
-        Some(w) if w.approval.is_some() => &[""],
-        Some(_) => &["esc interrompe", ""],
-    };
-    let hint = hints.iter().find(|h| h.chars().count() <= room).copied().unwrap_or("");
-    // Um aviso curto (como "copiado") toma o lugar dos atalhos por alguns instantes.
+    let hint = status_hints(v).iter().find(|h| h.chars().count() <= room).copied().unwrap_or("");
     let (hint, hint_style) = match v.flash {
         Some(text) if text.chars().count() <= room => (text, bold(GREEN)),
         _ => (hint, fg(GRAY)),

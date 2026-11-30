@@ -13,7 +13,7 @@ pub use hook::TurnHook;
 pub use verify::Verifier;
 pub use guard::{LOOPING, is_looping};
 pub use model::{ChatModel, Chunk, Reply};
-pub use report::{Action, Progress, Silent, TurnReport};
+pub use report::{Action, Progress, Silent, TurnReport, TurnStats};
 pub use turn::{INTERRUPTED, Limits, MAX_CONSECUTIVE_FAILURES, MAX_STEPS, run_turn, run_turn_with};
 
 #[cfg(test)]

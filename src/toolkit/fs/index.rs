@@ -26,6 +26,12 @@ const TTL: Duration = Duration::from_secs(30);
 const STOPWORDS: &[&str] = &[
     "the", "and", "for", "with", "that", "this", "from", "into", "where", "what", "how", "file", "code", "uma", "para", "com", "que", "dos",
     "das", "nos", "nas", "por", "como", "onde", "qual", "quais", "esse", "essa", "isso", "arquivo", "projeto", "faça", "fazer", "função",
+    // Palavras de conversa, comuns em comentários e documentação em português: sozinhas, não apontam para
+    // código nenhum ("olá, tudo bem?", "quanto é 17 vezes 23?", "qual é o meu nome?").
+    "olá", "ola", "tudo", "bem", "meu", "minha", "meus", "minhas", "seu", "sua", "quanto", "quanta", "quantos", "quantas", "vezes",
+    "mais", "menos", "muito", "pouco", "também", "tambem", "então", "entao", "ainda", "agora", "aqui", "este", "esta", "isto", "aquele",
+    "aquela", "pelo", "pela", "sim", "não", "nao", "obrigado", "obrigada", "favor", "pode", "poderia", "quero", "queria", "preciso",
+    "você", "voce", "está", "estou", "são", "foi", "ser", "ter", "tem", "uma", "umas", "uns", "sobre", "depois", "antes", "nome",
 ];
 
 struct Symbol {
@@ -42,7 +48,7 @@ pub struct SymbolIndex {
 }
 
 // Quebra em termos: separa por não alfanuméricos, `_` e fronteiras camelCase.
-fn terms(text: &str) -> Vec<String> {
+pub(super) fn terms(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     for word in text.split(|c: char| !c.is_alphanumeric()) {
         let mut current = String::new();
