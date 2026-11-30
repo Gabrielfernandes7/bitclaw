@@ -277,7 +277,7 @@ pub const CELL_ROWS: u16 = 6;
 const CELL_YELLOW: Color = Color::Rgb(255, 204, 0);
 
 // TEMPORÁRIO, para comparar tamanhos no Terminal.app. Escolha por `BITCLAW_MASCOTE`:
-// `1x6` (1 coluna por pixel, padrão), `2x6` (2), `1.5x6` (alternando 1 e 2) e `half` (meios-blocos 10×3).
+// `half` (padrão, 10×3), `1x6` (1 coluna por pixel, 10×6), `2x6` (2), `1.5x6` (alternando 1 e 2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CellStyle {
     Wide,
@@ -289,13 +289,13 @@ pub enum CellStyle {
 impl CellStyle {
     pub fn current() -> Self {
         static STYLE: OnceLock<CellStyle> = OnceLock::new();
-        // Padrão `1x6`: 10 colunas por 6 linhas, metade da largura do `2x6`, que dava a proporção 240×144 do
-        // SVG mas ocupava 20 colunas. Os meios-blocos (`half`) deixam tracejado no Terminal.app.
+        // Padrão `half`: 10 colunas por 3 linhas, a altura das três linhas de texto do cabeçalho. O `1x6`
+        // (10 por 6) ficava alto demais ao lado do texto.
         *STYLE.get_or_init(|| match std::env::var("BITCLAW_MASCOTE").as_deref() {
             Ok("2x6") => CellStyle::Wide,
             Ok("1.5x6") => CellStyle::Mixed,
-            Ok("half") => CellStyle::Half,
-            _ => CellStyle::Narrow,
+            Ok("1x6") => CellStyle::Narrow,
+            _ => CellStyle::Half,
         })
     }
 
