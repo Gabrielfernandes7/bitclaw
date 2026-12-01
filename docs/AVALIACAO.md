@@ -123,3 +123,13 @@ A única diferença é uma execução de `contar_rs`, que falhou na rodada de ba
 | skill_sem_nome | 0/3 | `guias.md` (3 de 3) |
 
 Nas seis execuções o modelo fez uma única chamada, `create_file`, e o conteúdo estava certo. A falha é de nome e de caminho. Citar a skill fez o modelo pôr o arquivo numa pasta `skills/`, e sem citá-la ele trocou o nome pedido por `guias.md`. Ou seja: nesta tarefa, a skill não ajuda, e a própria palavra "skill" puxa o arquivo para o lugar errado. Um próximo passo seria uma variante que peça o caminho explicitamente (`na raiz do projeto`) para separar as duas causas.
+
+**Conjunto `teste` com a ferramenta `fetch` no agente** (a ferramenta e a regra no prompt são as únicas mudanças):
+
+| | Antes | Com `fetch` |
+|---|---|---|
+| `teste`, 3 repetições | 27/27 | 24/27 |
+| `contar_rs` + `achar_nome_teste`, 6 repetições cada | 9/12 | 10/12 |
+| tokens de entrada por execução (média) | 8306 | 8968 |
+
+A primeira rodada caiu em duas tarefas, `contar_rs` e `achar_nome_teste`. Nas falhas, o modelo chamou `find_files` com `pattern "."` em vez de `ext "rs"`, ou desistiu da busca cedo, e em nenhuma chamou `fetch`. Repetidas seis vezes, as duas tarefas não pioraram (10/12 contra 9/12), então a queda é variação de um modelo pequeno nessas tarefas, que já oscilavam entre 1/3 e 3/3 entre rodadas. O que a ferramenta custa de verdade é o prompt maior, cerca de 8% a mais em tokens de entrada. Uma regressão menor que a variação dessas tarefas não aparece com tão poucas repetições.
