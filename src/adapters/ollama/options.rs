@@ -1,5 +1,6 @@
 //! Opções do Ollama: janela, temperatura e a seção `[ollama]` da configuração.
 
+use crate::core::error::Error;
 use crate::core::config::AgentConfig;
 use serde::Deserialize;
 pub use crate::core::options::{Options, SharedOptions};
@@ -28,7 +29,7 @@ impl Default for OllamaSettings {
 
 impl OllamaSettings {
     // Lê `[ollama]`. Sem a seção, usa o formato antigo (`model.url` e `model.temperature`) e depois os padrões.
-    pub fn from_config(cfg: &AgentConfig) -> Result<Self, String> {
+    pub fn from_config(cfg: &AgentConfig) -> Result<Self, Error> {
         let mut settings = Self::default();
         if let Some(url) = &cfg.model.url {
             settings.url = url.clone();
@@ -38,7 +39,7 @@ impl OllamaSettings {
         }
         if let Some(section) = cfg.provider_section("ollama") {
             let table = toml::Value::Table(section.clone());
-            let own: PartialOllama = table.try_into().map_err(|e| format!("configuração: [ollama]: {e}"))?;
+            let own: PartialOllama = table.try_into().map_err(|e| Error::Config(format!("configuração: [ollama]: {e}")))?;
             if let Some(url) = own.url {
                 settings.url = url;
             }
@@ -107,6 +108,6 @@ mod tests {
     #[test]
     fn unknown_field_in_the_section_is_an_error() {
         let err = OllamaSettings::from_config(&cfg("[ollama]\nurll = \"x\"\n")).unwrap_err();
-        assert!(err.contains("urll"), "{err}");
+        assert!(err.to_string().contains("urll"), "{err}");
     }
 }

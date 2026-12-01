@@ -6,6 +6,7 @@ mod options;
 
 pub use options::{NUM_CTX, OllamaSettings, Options, SharedOptions, TEMPERATURE, DEFAULT_URL};
 
+use crate::core::error::Error;
 use super::lines::{self, MAX_CALL};
 use crate::core::agent::{ChatModel, Chunk, Reply};
 use crate::core::tool::ToolSpec;
@@ -73,7 +74,7 @@ pub struct ModelDetails {
 
 // O núcleo depende da trait `ChatModel`; este adaptador é a implementação para o Ollama.
 impl ChatModel for Client {
-    fn complete(&self, messages: &[Value], tools: &[ToolSpec]) -> Result<Reply, String> {
+    fn complete(&self, messages: &[Value], tools: &[ToolSpec]) -> Result<Reply, Error> {
         self.chat(messages, tools)
     }
 
@@ -82,7 +83,7 @@ impl ChatModel for Client {
         messages: &[Value],
         tools: &[ToolSpec],
         on_chunk: &mut dyn FnMut(Chunk) -> bool,
-    ) -> Result<Reply, String> {
+    ) -> Result<Reply, Error> {
         self.chat_stream(messages, tools, on_chunk)
     }
 }
@@ -108,9 +109,9 @@ fn describe(e: &reqwest::Error) -> String {
 // `on_chunk`. Se ele devolve `false`, para de ler e fica com o que juntou até ali. Um item `None`
 // significa "ainda não chegou nada": vira `Chunk::Idle`, para o sink poder cancelar a espera.
 fn fold_stream(
-    lines: impl Iterator<Item = Result<Option<String>, String>>,
+    lines: impl Iterator<Item = Result<Option<String>, Error>>,
     on_chunk: &mut dyn FnMut(Chunk) -> bool,
-) -> Result<Reply, String> {
+) -> Result<Reply, Error> {
     let mut content = String::new();
     let mut thinking = String::new();
     let mut calls: Vec<Value> = Vec::new();
@@ -125,9 +126,9 @@ fn fold_stream(
         if line.trim().is_empty() {
             continue;
         }
-        let v: Value = serde_json::from_str(&line).map_err(|e| format!("resposta inválida do Ollama: {e}"))?;
+        let v: Value = serde_json::from_str(&line).map_err(|e| Error::Model(format!("resposta inválida do Ollama: {e}")))?;
         if let Some(err) = v.get("error").and_then(Value::as_str) {
-            return Err(format!("Ollama: {err}"));
+            return Err(Error::Model(format!("Ollama: {err}")));
         }
         let message = v.get("message");
         let text_of = |key: &str| message.and_then(|m| m.get(key)).and_then(Value::as_str).filter(|t| !t.is_empty());
@@ -169,13 +170,13 @@ impl Client {
         options: SharedOptions,
         caps: ModelCapabilities,
         effort: SharedEffort,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Error> {
         let http = reqwest::blocking::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             // Teto de uma chamada inteira. O travamento é detectado antes, em `chat_stream`.
             .timeout(MAX_CALL)
             .build()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| Error::Model(e.to_string()))?;
         Ok(Self { http, base_url, model, options, caps, effort, constrained: false })
     }
 
@@ -215,18 +216,18 @@ impl Client {
     }
 
     // Envia o corpo ao `/api/chat` e devolve a resposta HTTP, já checada.
-    fn send_chat(&self, body: &Value) -> Result<reqwest::blocking::Response, String> {
+    fn send_chat(&self, body: &Value) -> Result<reqwest::blocking::Response, Error> {
         let resp = self
             .http
             .post(format!("{}/api/chat", self.base_url))
             .json(body)
             .send()
-            .map_err(|e| format!("falha ao falar com o Ollama ({}): {}", self.base_url, describe(&e)))?;
+            .map_err(|e| Error::Model(format!("falha ao falar com o Ollama ({}): {}", self.base_url, describe(&e))))?;
         let status = resp.status();
         if !status.is_success() {
             // O corpo traz a causa real (ex.: "model not found"), então não é descartado.
             let detail = resp.text().unwrap_or_default();
-            return Err(format!("Ollama respondeu HTTP {status}: {}", detail.trim()));
+            return Err(Error::Model(format!("Ollama respondeu HTTP {status}: {}", detail.trim())));
         }
         Ok(resp)
     }
@@ -237,7 +238,7 @@ impl Client {
         messages: &[Value],
         tools: &[ToolSpec],
         on_chunk: &mut dyn FnMut(Chunk) -> bool,
-    ) -> Result<Reply, String> {
+    ) -> Result<Reply, Error> {
         let mut body = self.chat_body(messages, tools);
         body["stream"] = json!(true);
         let resp = self.send_chat(&body)?;
@@ -258,10 +259,10 @@ impl Client {
     }
 
     /// Envia o histórico e as ferramentas; devolve a mensagem do assistente.
-    pub fn chat(&self, messages: &[Value], tools: &[ToolSpec]) -> Result<Reply, String> {
+    pub fn chat(&self, messages: &[Value], tools: &[ToolSpec]) -> Result<Reply, Error> {
         let body = self.chat_body(messages, tools);
         let resp = self.send_chat(&body)?;
-        let v: Value = resp.json().map_err(|e| e.to_string())?;
+        let v: Value = resp.json().map_err(|e| Error::Model(e.to_string()))?;
         let reply = Reply {
             message: v.get("message").cloned().unwrap_or(Value::Null),
             prompt_tokens: v.get("prompt_eval_count").and_then(Value::as_u64),
@@ -271,17 +272,17 @@ impl Client {
     }
 
     /// Detalhes do modelo para mostrar ao usuário. Campos ausentes ficam como `None`.
-    pub fn model_details(&self) -> Result<ModelDetails, String> {
+    pub fn model_details(&self) -> Result<ModelDetails, Error> {
         let resp = self
             .http
             .post(format!("{}/api/show", self.base_url))
             .json(&json!({ "model": self.model }))
             .send()
-            .map_err(|e| format!("falha ao conectar no Ollama ({}): {e}", self.base_url))?;
+            .map_err(|e| Error::Model(format!("falha ao conectar no Ollama ({}): {e}", self.base_url)))?;
         if !resp.status().is_success() {
-            return Err(format!("Ollama respondeu HTTP {}", resp.status()));
+            return Err(Error::Model(format!("Ollama respondeu HTTP {}", resp.status())));
         }
-        let v: Value = resp.json().map_err(|e| e.to_string())?;
+        let v: Value = resp.json().map_err(|e| Error::Model(e.to_string()))?;
         let details = v.get("details");
         let context_length = v
             .get("model_info")
@@ -295,16 +296,16 @@ impl Client {
     }
 
     /// Verifica se o modelo configurado está instalado no Ollama.
-    pub fn has_model(&self) -> Result<bool, String> {
+    pub fn has_model(&self) -> Result<bool, Error> {
         let resp = self
             .http
             .get(format!("{}/api/tags", self.base_url))
             .send()
-            .map_err(|e| format!("falha ao conectar no Ollama ({}): {e}", self.base_url))?;
+            .map_err(|e| Error::Model(format!("falha ao conectar no Ollama ({}): {e}", self.base_url)))?;
         if !resp.status().is_success() {
-            return Err(format!("Ollama respondeu HTTP {}", resp.status()));
+            return Err(Error::Model(format!("Ollama respondeu HTTP {}", resp.status())));
         }
-        let v: Value = resp.json().map_err(|e| e.to_string())?;
+        let v: Value = resp.json().map_err(|e| Error::Model(e.to_string()))?;
         // Sem tag, o Ollama usa `:latest`.
         let wanted = [self.model.clone(), format!("{}:latest", self.model)];
         Ok(v.get("models")
@@ -329,19 +330,19 @@ impl OllamaCatalog {
 }
 
 impl ModelCatalog for OllamaCatalog {
-    fn list(&self) -> Result<Vec<ModelInfo>, String> {
+    fn list(&self) -> Result<Vec<ModelInfo>, Error> {
         let http = reqwest::blocking::Client::builder()
             .timeout(Duration::from_secs(10))
             .build()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| Error::Model(e.to_string()))?;
         let resp = http
             .get(format!("{}/api/tags", self.base_url))
             .send()
-            .map_err(|e| format!("falha ao conectar no Ollama ({}): {e}", self.base_url))?;
+            .map_err(|e| Error::Model(format!("falha ao conectar no Ollama ({}): {e}", self.base_url)))?;
         if !resp.status().is_success() {
-            return Err(format!("Ollama respondeu HTTP {}", resp.status()));
+            return Err(Error::Model(format!("Ollama respondeu HTTP {}", resp.status())));
         }
-        let v: Value = resp.json().map_err(|e| e.to_string())?;
+        let v: Value = resp.json().map_err(|e| Error::Model(e.to_string()))?;
         let models = v.get("models").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
         Ok(models.iter().filter_map(model_from_tags).collect())
     }
@@ -382,7 +383,7 @@ pub fn model_from_tags(entry: &Value) -> Option<ModelInfo> {
 mod tests {
     use std::sync::{Arc, Mutex};
     // Linhas de um streaming, como o Ollama as manda.
-    fn stream(lines: &[Value]) -> impl Iterator<Item = Result<Option<String>, String>> + '_ {
+    fn stream(lines: &[Value]) -> impl Iterator<Item = Result<Option<String>, Error>> + '_ {
         lines.iter().map(|v| Ok(Some(v.to_string())))
     }
 
@@ -478,7 +479,7 @@ mod tests {
     fn an_error_line_from_ollama_fails_the_call() {
         let lines = [json!({"error": "model not found"})];
         let Err(err) = fold_stream(stream(&lines), &mut |_| true) else { panic!("deveria falhar") };
-        assert!(err.contains("model not found"), "{err}");
+        assert!(err.to_string().contains("model not found"), "{err}");
     }
 
     use super::*;

@@ -1,6 +1,7 @@
 //! `read_file`: lê um arquivo de texto do projeto. Sem opções, devolve o arquivo (truncado no
 //! limite); com `start_line`/`end_line`, só o trecho; com `mode: "outline"`, só a estrutura.
 
+use crate::core::error::Error;
 use super::walk::{same_name, same_name_hint};
 use crate::core::sandbox::resolve;
 use crate::core::tool::{Outcome, Tool, ToolContext, ToolSpec, str_arg, wrap};
@@ -87,30 +88,30 @@ fn similar_names(path: &Path, rel: &str) -> Vec<String> {
 }
 
 // Número de linha vindo do modelo: aceita inteiro ou texto numérico ("10").
-fn line_arg(args: &Value, key: &str) -> Result<Option<usize>, String> {
+fn line_arg(args: &Value, key: &str) -> Result<Option<usize>, Error> {
     let Some(v) = args.get(key).filter(|v| !v.is_null()) else { return Ok(None) };
     let n = v.as_u64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()));
     match n {
         Some(n) if n >= 1 => Ok(Some(n as usize)),
-        _ => Err(format!("'{key}' deve ser um inteiro a partir de 1")),
+        _ => Err(Error::Tool(format!("'{key}' deve ser um inteiro a partir de 1"))),
     }
 }
 
-fn read_file(root: &Path, args: &Value) -> Result<String, String> {
+fn read_file(root: &Path, args: &Value) -> Result<String, Error> {
     let rel = str_arg(args, "path")?;
     let path = resolve(root, rel)?;
     // Erros que dizem o que fazer: modelos pequenos seguem a mensagem de erro melhor do que o prompt.
     if path.is_dir() {
-        return Err(format!("'{rel}' é uma pasta, não um arquivo. Use list_dir para ver o que tem dentro dela"));
+        return Err(Error::Tool(format!("'{rel}' é uma pasta, não um arquivo. Use list_dir para ver o que tem dentro dela")));
     }
     if !path.exists() {
         let similar = similar_names(&path, rel);
         let didyoumean = if similar.is_empty() { same_name_hint(root, rel) } else { format!(" Você quis dizer: {}?", similar.join(", ")) };
-        return Err(format!(
+        return Err(Error::Tool(format!(
             "'{rel}' não existe.{didyoumean} Use list_dir para ver o que há na pasta ou grep_files para achar o arquivo"
-        ));
+        )));
     }
-    let content = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let content = fs::read_to_string(&path).map_err(|e| Error::Tool(e.to_string()))?;
     let start = line_arg(args, "start_line")?;
     let end = line_arg(args, "end_line")?;
     let outline = args.get("mode").and_then(Value::as_str) == Some("outline");

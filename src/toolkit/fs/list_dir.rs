@@ -1,5 +1,6 @@
 //! `list_dir`: lista o conteúdo de uma pasta do projeto.
 
+use crate::core::error::Error;
 use crate::core::sandbox::resolve;
 use crate::core::tool::{Outcome, Tool, ToolContext, ToolSpec, str_arg, wrap};
 use serde_json::{json, Value};
@@ -36,10 +37,10 @@ impl Tool for ListDir {
     }
 }
 
-fn list_dir(root: &Path, args: &Value) -> Result<String, String> {
+fn list_dir(root: &Path, args: &Value) -> Result<String, Error> {
     let path = resolve(root, str_arg(args, "path")?)?;
     let mut entries: Vec<String> = fs::read_dir(&path)
-        .map_err(|e| e.to_string())?
+        .map_err(|e| Error::Tool(e.to_string()))?
         .filter_map(Result::ok)
         .map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();

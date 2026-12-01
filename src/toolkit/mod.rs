@@ -11,6 +11,7 @@ pub mod process;
 pub mod script;
 pub mod verify;
 
+use crate::core::error::Error;
 use crate::core::retrieve::{Chain, Retriever};
 use crate::core::tool::{Registry, Tool};
 
@@ -38,20 +39,20 @@ pub fn builtin_catalog(name: &str) -> Option<Box<dyn Tool>> {
 
 // Monta um registro com as ferramentas embutidas pelos nomes dados (ex.: o campo `tools` do TOML).
 // Nome desconhecido ou repetido é erro, para que um erro de digitação não passe despercebido.
-pub fn registry_from_names<S: AsRef<str>>(names: &[S]) -> Result<Registry, String> {
+pub fn registry_from_names<S: AsRef<str>>(names: &[S]) -> Result<Registry, Error> {
     let mut tools: Vec<Box<dyn Tool>> = Vec::with_capacity(names.len());
     for name in names {
         let name = name.as_ref();
         if tools.iter().any(|t| t.name() == name) {
-            return Err(format!("ferramenta repetida na configuração: {name}"));
+            return Err(Error::Config(format!("ferramenta repetida na configuração: {name}")));
         }
-        let tool = builtin_catalog(name).ok_or_else(|| {
+        let tool = builtin_catalog(name).ok_or_else(|| Error::Config({
             format!("ferramenta desconhecida na configuração: {name}. Disponíveis: {}", BUILTIN_TOOLS.join(", "))
-        })?;
+        }))?;
         tools.push(tool);
     }
     if tools.is_empty() {
-        return Err("nenhuma ferramenta configurada".into());
+        return Err(Error::Config("nenhuma ferramenta configurada".into()));
     }
     Ok(Registry::new(tools))
 }
@@ -73,18 +74,18 @@ pub fn retriever_catalog(name: &str) -> Option<Box<dyn Retriever>> {
 
 // Monta a recuperação pelos nomes dados, na ordem. Lista vazia desliga (`None`); nome desconhecido ou
 // repetido é erro, como nas ferramentas.
-pub fn retriever_from_names<S: AsRef<str>>(names: &[S]) -> Result<Option<Box<dyn Retriever>>, String> {
+pub fn retriever_from_names<S: AsRef<str>>(names: &[S]) -> Result<Option<Box<dyn Retriever>>, Error> {
     let mut seen: Vec<&str> = Vec::new();
     let mut parts: Vec<Box<dyn Retriever>> = Vec::new();
     for name in names {
         let name = name.as_ref();
         if seen.contains(&name) {
-            return Err(format!("recuperador repetido na configuração: {name}"));
+            return Err(Error::Config(format!("recuperador repetido na configuração: {name}")));
         }
         seen.push(name);
-        parts.push(retriever_catalog(name).ok_or_else(|| {
+        parts.push(retriever_catalog(name).ok_or_else(|| Error::Config({
             format!("recuperador desconhecido na configuração: {name}. Disponíveis: {}", BUILTIN_RETRIEVERS.join(", "))
-        })?);
+        }))?);
     }
     Ok(match parts.len() {
         0 => None,
@@ -106,7 +107,7 @@ mod tests {
     #[test]
     fn unknown_tool_name_is_an_error() {
         let err = registry_from_names(&["read_fil"]).err().expect("deveria falhar");
-        assert!(err.contains("read_fil"), "{err}");
+        assert!(err.to_string().contains("read_fil"), "{err}");
     }
 
     #[test]
@@ -127,7 +128,7 @@ mod tests {
         assert!(retriever_from_names(DEFAULT_RETRIEVAL).unwrap().is_some());
         assert!(retriever_from_names(BUILTIN_RETRIEVERS).unwrap().is_some());
         let err = retriever_from_names(&["bm52"]).err().unwrap();
-        assert!(err.contains("bm52") && err.contains("bm25"), "{err}");
+        assert!(err.to_string().contains("bm52") && err.to_string().contains("bm25"), "{err}");
         assert!(retriever_from_names(&["bm25", "bm25"]).is_err());
     }
 

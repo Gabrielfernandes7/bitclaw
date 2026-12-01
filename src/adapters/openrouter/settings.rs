@@ -1,5 +1,6 @@
 //! A seção `[openrouter]` da configuração.
 
+use crate::core::error::Error;
 use crate::core::config::AgentConfig;
 use crate::core::options::Options;
 use serde::Deserialize;
@@ -23,24 +24,24 @@ impl Default for OpenRouterSettings {
 }
 
 impl OpenRouterSettings {
-    pub fn from_config(cfg: &AgentConfig) -> Result<Self, String> {
+    pub fn from_config(cfg: &AgentConfig) -> Result<Self, Error> {
         let Some(section) = cfg.provider_section("openrouter") else {
             return Ok(Self::default());
         };
         let settings: Self = toml::Value::Table(section.clone())
             .try_into()
-            .map_err(|e| format!("configuração: [openrouter]: {e}"))?;
+            .map_err(|e| Error::Config(format!("configuração: [openrouter]: {e}")))?;
         settings.validate()?;
         Ok(settings)
     }
 
     // Quem cola a chave em `api_key_env` por engano não a vê repetida no erro.
-    fn validate(&self) -> Result<(), String> {
+    fn validate(&self) -> Result<(), Error> {
         let is_name = !self.api_key_env.is_empty()
             && self.api_key_env.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
             && !self.api_key_env.starts_with("sk-");
         if !is_name {
-            return Err("configuração: [openrouter] api_key_env deve ser o NOME de uma variável de ambiente (ex.: OPENROUTER_API_KEY), nunca a chave".into());
+            return Err(Error::Config("configuração: [openrouter] api_key_env deve ser o NOME de uma variável de ambiente (ex.: OPENROUTER_API_KEY), nunca a chave".into()));
         }
         Ok(())
     }
@@ -76,8 +77,8 @@ mod tests {
     #[test]
     fn a_pasted_key_is_rejected_without_being_echoed() {
         let err = OpenRouterSettings::from_config(&cfg("[openrouter]\napi_key_env = \"sk-or-v1-abc123\"\n")).unwrap_err();
-        assert!(err.contains("NOME"), "{err}");
-        assert!(!err.contains("abc123"), "o erro não pode repetir a chave: {err}");
+        assert!(err.to_string().contains("NOME"), "{err}");
+        assert!(!err.to_string().contains("abc123"), "o erro não pode repetir a chave: {err}");
     }
 
     #[test]

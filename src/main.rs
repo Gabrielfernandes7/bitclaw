@@ -373,7 +373,7 @@ fn build_session(cfg: &AgentConfig, client: Box<dyn ChatModel>, approver: Box<dy
     };
     let builder = builder.persona(persona.unwrap_or(""));
     let builder = if cfg.limits.verify { builder.verifier(Box::new(toolkit::verify::ProjectCheck)) } else { builder };
-    builder.build()
+    builder.build().map_err(String::from)
 }
 
 #[cfg(test)]

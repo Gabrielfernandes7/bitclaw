@@ -7,6 +7,7 @@
 //! o agente gerado, `~/.config/bitclaw/openrouter.toml`, só leva o nome da variável. A variável
 //! `OPENROUTER_API_KEY` sempre vale mais que o arquivo.
 
+use bitclaw::core::error::Error;
 use bitclaw::adapters::openrouter::{Account, ApiKey, DEFAULT_BASE_URL, DEFAULT_KEY_ENV, OpenRouterCatalog, check_key};
 use bitclaw::models::{ModelCatalog, ModelInfo};
 use std::fs;
@@ -30,24 +31,24 @@ pub fn key_path() -> Option<PathBuf> {
 }
 
 // A chave em vigor: a variável `var` ou, sem ela, a guardada por `bitclaw openrouter`.
-pub fn api_key(var: &str) -> Result<ApiKey, String> {
+pub fn api_key(var: &str) -> Result<ApiKey, Error> {
     ApiKey::from_env_or_file(var, key_path().as_deref())
 }
 
 
 pub trait Net {
-    fn account(&self, key: &ApiKey) -> Result<Account, String>;
-    fn models(&self, key: ApiKey) -> Result<Vec<ModelInfo>, String>;
+    fn account(&self, key: &ApiKey) -> Result<Account, Error>;
+    fn models(&self, key: ApiKey) -> Result<Vec<ModelInfo>, Error>;
 }
 
 pub struct Live;
 
 impl Net for Live {
-    fn account(&self, key: &ApiKey) -> Result<Account, String> {
+    fn account(&self, key: &ApiKey) -> Result<Account, Error> {
         check_key(DEFAULT_BASE_URL, key)
     }
 
-    fn models(&self, key: ApiKey) -> Result<Vec<ModelInfo>, String> {
+    fn models(&self, key: ApiKey) -> Result<Vec<ModelInfo>, Error> {
         OpenRouterCatalog::new(DEFAULT_BASE_URL.into(), Some(key)).list()
     }
 }
@@ -198,8 +199,8 @@ fn step_key(
                 writeln!(out, "    ok: {}", describe(&a)).map_err(w)?;
                 return Ok((key, true));
             }
-            Err(e) if e.contains("recusou") && attempt < 3 => writeln!(out, "    {e}").map_err(w)?,
-            Err(e) => return Err(e),
+            Err(e @ Error::Auth(_)) if attempt < 3 => writeln!(out, "    {e}").map_err(w)?,
+            Err(e) => return Err(e.to_string()),
         }
     }
     Err("não consegui uma chave válida: nada foi alterado.".into())
@@ -395,14 +396,14 @@ mod tests {
     }
 
     impl Net for Fake {
-        fn account(&self, key: &ApiKey) -> Result<Account, String> {
+        fn account(&self, key: &ApiKey) -> Result<Account, bitclaw::core::error::Error> {
             if key.expose_for_saving() == self.valid {
                 Ok(Account { label: Some("teste".into()), usage: 1.0, limit: Some(4.0), free_tier: false })
             } else {
-                Err("o OpenRouter recusou a chave (HTTP 401): ela está certa e ativa?".into())
+                Err(Error::Auth("o OpenRouter recusou a chave (HTTP 401): ela está certa e ativa?".into()))
             }
         }
-        fn models(&self, _: ApiKey) -> Result<Vec<ModelInfo>, String> {
+        fn models(&self, _: ApiKey) -> Result<Vec<ModelInfo>, bitclaw::core::error::Error> {
             Ok(self.models.clone())
         }
     }

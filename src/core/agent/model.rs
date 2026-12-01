@@ -1,5 +1,6 @@
 //! Contrato com o provedor de modelo: `ChatModel`, `Reply` e `Chunk`.
 
+use crate::core::error::Error;
 use crate::core::tool::ToolSpec;
 use serde_json::Value;
 
@@ -24,7 +25,7 @@ pub enum Chunk<'a> {
 
 // Qualquer provedor capaz de completar uma conversa com ferramentas.
 pub trait ChatModel {
-    fn complete(&self, messages: &[Value], tools: &[ToolSpec]) -> Result<Reply, String>;
+    fn complete(&self, messages: &[Value], tools: &[ToolSpec]) -> Result<Reply, Error>;
 
     // Igual a `complete`, mas entrega o texto à medida que o modelo o gera. Se `on_chunk` devolve
     // `false`, o provedor para de gerar e devolve o que já tem. Quem não faz streaming usa este padrão.
@@ -33,7 +34,7 @@ pub trait ChatModel {
         messages: &[Value],
         tools: &[ToolSpec],
         _on_chunk: &mut dyn FnMut(Chunk) -> bool,
-    ) -> Result<Reply, String> {
+    ) -> Result<Reply, Error> {
         self.complete(messages, tools)
     }
 }

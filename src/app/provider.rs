@@ -1,6 +1,7 @@
 //! Escolha do provedor: o único lugar do projeto que sabe quais adaptadores existem.
 //! Lê `[model] provider` e monta catálogo, opções e a fábrica de clientes do adaptador certo.
 
+use bitclaw::core::error::Error;
 use bitclaw::adapters::openrouter::{self, OpenRouterCatalog, OpenRouterSettings};
 use bitclaw::agent::ChatModel;
 use bitclaw::config::AgentConfig;
@@ -85,8 +86,8 @@ impl Provider {
         })
     }
 
-    fn ollama_client(&self, info: &ModelInfo, effort: &SharedEffort) -> Result<ollama::Client, String> {
-        let Kind::Ollama(settings) = &self.kind else { return Err("provedor não é o Ollama".into()) };
+    fn ollama_client(&self, info: &ModelInfo, effort: &SharedEffort) -> Result<ollama::Client, Error> {
+        let Kind::Ollama(settings) = &self.kind else { return Err(Error::Config("provedor não é o Ollama".into())) };
         ollama::Client::new(
             settings.url.clone(),
             info.id.clone(),
@@ -154,6 +155,6 @@ mod tests {
     fn openrouter_without_the_key_variable_names_it() {
         // Sem arquivo de chave: o teste não depende da chave guardada em ~/.config/bitclaw de quem roda.
         let err = openrouter::ApiKey::from_env_or_file("BITCLAW_TESTE_SEM_CHAVE", None).err().unwrap();
-        assert!(err.contains("BITCLAW_TESTE_SEM_CHAVE"), "{err}");
+        assert!(err.to_string().contains("BITCLAW_TESTE_SEM_CHAVE"), "{err}");
     }
 }

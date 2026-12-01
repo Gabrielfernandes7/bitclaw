@@ -1,5 +1,6 @@
 //! Leitura de respostas em streaming, linha a linha, com prazo: comum a todos os adaptadores HTTP.
 
+use crate::core::error::Error;
 use std::io::{BufRead, BufReader, Read};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
@@ -17,7 +18,7 @@ const TICK: Duration = Duration::from_millis(200);
 pub(crate) fn stream(
     resp: impl Read + Send + 'static,
     who: &'static str,
-) -> impl Iterator<Item = Result<Option<String>, String>> {
+) -> impl Iterator<Item = Result<Option<String>, Error>> {
     let (tx, rx) = mpsc::channel();
     let reader = BufReader::new(resp);
     thread::spawn(move || {
@@ -35,12 +36,12 @@ pub(crate) fn stream(
     std::iter::from_fn(move || match rx.recv_timeout(TICK) {
         Ok(item) => {
             waited = Duration::ZERO;
-            Some(item.map(Some))
+            Some(item.map(Some).map_err(Error::Model))
         }
         Err(RecvTimeoutError::Timeout) => {
             waited += TICK;
             if waited >= STALL {
-                Some(Err(format!("o {who} ficou {} s sem responder", STALL.as_secs())))
+                Some(Err(Error::Model(format!("o {who} ficou {} s sem responder", STALL.as_secs()))))
             } else {
                 Some(Ok(None))
             }

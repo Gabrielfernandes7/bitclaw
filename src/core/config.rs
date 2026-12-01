@@ -1,6 +1,7 @@
 //! Configuração de um agente, lida de TOML. Prompt, ferramentas, modelo e limites são dados,
 //! não código: trocar um deles não exige recompilar o core.
 
+use super::error::Error;
 use crate::core::agent::{MAX_CONSECUTIVE_FAILURES, MAX_STEPS};
 use serde::Deserialize;
 
@@ -98,8 +99,8 @@ impl Default for LimitsConfig {
 
 impl AgentConfig {
     // Lê e valida uma configuração em TOML.
-    pub fn from_toml(text: &str) -> Result<Self, String> {
-        let cfg: Self = toml::from_str(text).map_err(|e| format!("configuração inválida: {e}"))?;
+    pub fn from_toml(text: &str) -> Result<Self, Error> {
+        let cfg: Self = toml::from_str(text).map_err(|e| Error::Config(format!("configuração inválida: {e}")))?;
         cfg.validate()?;
         Ok(cfg)
     }
@@ -126,33 +127,33 @@ impl AgentConfig {
 
     // Verifica o que o TOML não consegue expressar: valores coerentes entre si. Os nomes de `tools` são
     // resolvidos por quem monta o registro (ver `toolkit::registry_from_names`), não pelo core.
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), Error> {
         if self.name.trim().is_empty() {
-            return Err("configuração: 'name' não pode ser vazio".into());
+            return Err(Error::Config("configuração: 'name' não pode ser vazio".into()));
         }
         if self.system_prompt.trim().is_empty() {
-            return Err("configuração: 'system_prompt' não pode ser vazio".into());
+            return Err(Error::Config("configuração: 'system_prompt' não pode ser vazio".into()));
         }
         if self.retrieval.iter().flatten().any(|r| r.trim().is_empty()) {
-            return Err("configuração: 'retrieval' não pode ter nome vazio".into());
+            return Err(Error::Config("configuração: 'retrieval' não pode ter nome vazio".into()));
         }
         if self.skills_dir.as_deref().is_some_and(|d| d.trim().is_empty()) {
-            return Err("configuração: 'skills_dir' não pode ser vazio".into());
+            return Err(Error::Config("configuração: 'skills_dir' não pode ser vazio".into()));
         }
         if let Some(key) = self.providers.iter().find(|(_, v)| !v.is_table()).map(|(k, _)| k) {
-            return Err(format!("configuração: campo desconhecido '{key}'"));
+            return Err(Error::Config(format!("configuração: campo desconhecido '{key}'")));
         }
         if self.model.name.trim().is_empty() {
-            return Err("configuração: 'model.name' não pode ser vazio".into());
+            return Err(Error::Config("configuração: 'model.name' não pode ser vazio".into()));
         }
         if self.limits.max_steps == 0 {
-            return Err("configuração: 'limits.max_steps' deve ser maior que zero".into());
+            return Err(Error::Config("configuração: 'limits.max_steps' deve ser maior que zero".into()));
         }
         if self.limits.max_consecutive_failures == 0 {
-            return Err("configuração: 'limits.max_consecutive_failures' deve ser maior que zero".into());
+            return Err(Error::Config("configuração: 'limits.max_consecutive_failures' deve ser maior que zero".into()));
         }
         if self.model.context_window as usize <= self.limits.reserve_output_tokens {
-            return Err("configuração: 'model.context_window' deve ser maior que 'limits.reserve_output_tokens'".into());
+            return Err(Error::Config("configuração: 'model.context_window' deve ser maior que 'limits.reserve_output_tokens'".into()));
         }
         Ok(())
     }
@@ -215,7 +216,7 @@ name = "m"
         assert_eq!(cfg.retrieval.as_deref(), Some(&["symbols".to_string(), "mentions".to_string()][..]));
         assert!(cfg.providers.is_empty(), "[memory] não é seção de provedor");
         let err = AgentConfig::from_toml(&(minimal("") + "\n[memory]\nnotas = true\n")).unwrap_err();
-        assert!(err.contains("notas"), "{err}");
+        assert!(err.to_string().contains("notas"), "{err}");
         assert!(AgentConfig::from_toml(&("retrieval = [\" \"]\n".to_string() + &minimal(""))).is_err());
     }
 
@@ -228,14 +229,14 @@ name = "m"
     #[test]
     fn unknown_field_is_an_error() {
         let err = AgentConfig::from_toml(&minimal("temperatura = 0.2")).unwrap_err();
-        assert!(err.contains("temperatura"), "{err}");
+        assert!(err.to_string().contains("temperatura"), "{err}");
     }
 
     #[test]
     fn context_must_exceed_reserved_output() {
         let text = minimal("context_window = 1024");
         let err = AgentConfig::from_toml(&text).unwrap_err();
-        assert!(err.contains("context_window"), "{err}");
+        assert!(err.to_string().contains("context_window"), "{err}");
     }
 
     #[test]
@@ -263,7 +264,7 @@ name = "m"
     fn stray_top_level_value_is_an_error() {
         let text = "skils_dir = \"x\"\n".to_string() + &minimal("");
         let err = AgentConfig::from_toml(&text).unwrap_err();
-        assert!(err.contains("skils_dir"), "{err}");
+        assert!(err.to_string().contains("skils_dir"), "{err}");
     }
 
     #[test]

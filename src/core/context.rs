@@ -4,6 +4,7 @@
 //! Tamanho medido em caracteres do JSON de cada mensagem. A estimativa de caracteres por token
 //! começa conservadora e é calibrada com `prompt_eval_count`, que o Ollama devolve a cada chamada.
 
+use super::error::Error;
 use serde_json::Value;
 use std::collections::VecDeque;
 
@@ -64,12 +65,12 @@ impl ContextManager {
     }
 
     // Troca a janela total. Precisa sobrar espaço além do que fica reservado para a resposta.
-    pub fn set_num_ctx(&mut self, num_ctx: usize) -> Result<(), String> {
+    pub fn set_num_ctx(&mut self, num_ctx: usize) -> Result<(), Error> {
         if num_ctx <= self.reserve_output_tokens {
-            return Err(format!(
+            return Err(Error::Model(format!(
                 "o contexto precisa ser maior que os {} tokens reservados para a resposta",
                 self.reserve_output_tokens
-            ));
+            )));
         }
         self.num_ctx = num_ctx;
         Ok(())
@@ -108,13 +109,13 @@ impl ContextManager {
     // Garante que o histórico cabe no orçamento: primeiro troca resultados antigos de ferramenta por um
     // marcador curto e, se ainda não bastar, descarta turnos antigos inteiros.
     // Devolve `None` se nada foi descartado. Erra se o turno atual sozinho não cabe.
-    pub fn fit(&self, messages: &mut Vec<Value>, tools: &Value) -> Result<Option<Trim>, String> {
+    pub fn fit(&self, messages: &mut Vec<Value>, tools: &Value) -> Result<Option<Trim>, Error> {
         self.fit_reserving(messages, tools, 0)
     }
 
     // Igual a `fit`, mas deixa `reserve` caracteres livres no orçamento para uma mensagem que ainda será
     // acrescentada. Ajustar depois de acrescentá-la faria dela o turno atual e descartaria o pedido original.
-    pub fn fit_reserving(&self, messages: &mut Vec<Value>, tools: &Value, reserve: usize) -> Result<Option<Trim>, String> {
+    pub fn fit_reserving(&self, messages: &mut Vec<Value>, tools: &Value, reserve: usize) -> Result<Option<Trim>, Error> {
         let budget = self.budget_chars(tools).saturating_sub(reserve);
         let Some(mut current) = messages.iter().rposition(|m| is_role(m, "user")) else {
             return Ok(None);
@@ -123,10 +124,10 @@ impl ContextManager {
 
         let protected = size(&messages[..head]) + size(&messages[current..]);
         if protected > budget {
-            return Err(format!(
+            return Err(Error::Model(format!(
                 "o turno atual ocupa {protected} caracteres e o orçamento de contexto é {budget}. \
                  Reduza a tarefa ou o tamanho das leituras."
-            ));
+            )));
         }
 
         let before = size(messages.as_slice());
@@ -145,7 +146,7 @@ impl ContextManager {
             // Um turno vai de uma mensagem de usuário até a próxima (ou até o turno atual).
             // Assim chamadas de ferramenta e seus resultados saem sempre juntos.
             if current <= head {
-                return Err("não há histórico para descartar e o orçamento ainda não é suficiente".into());
+                return Err(Error::Model("não há histórico para descartar e o orçamento ainda não é suficiente".into()));
             }
             let end = messages[head + 1..current]
                 .iter()
@@ -279,7 +280,7 @@ mod tests {
         assert!(ctx.set_num_ctx(32768).is_ok());
         assert_eq!(ctx.usage(&[], &serde_json::json!([])).window, 32768);
         let err = ctx.set_num_ctx(1000).unwrap_err();
-        assert!(err.contains("1024"), "{err}");
+        assert!(err.to_string().contains("1024"), "{err}");
         assert_eq!(ctx.usage(&[], &serde_json::json!([])).window, 32768, "a janela não muda se o valor é recusado");
     }
 
@@ -402,7 +403,7 @@ mod tests {
         let mut m = vec![system(), msg("user", &"y".repeat(5_000))];
         let cm = manager_with_budget(1_000);
         let err = cm.fit(&mut m, &no_tools()).unwrap_err();
-        assert!(err.contains("turno atual"), "{err}");
+        assert!(err.to_string().contains("turno atual"), "{err}");
         // Nada foi descartado: o erro não pode mexer no histórico.
         assert_eq!(m.len(), 2);
     }

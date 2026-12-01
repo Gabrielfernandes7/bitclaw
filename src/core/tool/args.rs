@@ -5,17 +5,18 @@
 //! o que faltou, o que sobrou e como a chamada deveria ser, e o modelo corrige na próxima tentativa.
 //! Não toca em modelo nem em rede: é uma verificação de estrutura, barata em tokens e em tempo.
 
+use crate::core::error::Error;
 use serde_json::Value;
 
 // Confere `args` contra o schema (`{"properties": {...}, "required": [...]}`). `Err` traz a lista de problemas
 // e o formato esperado, numa linha só.
-pub fn check(schema: &Value, args: &Value) -> Result<(), String> {
+pub fn check(schema: &Value, args: &Value) -> Result<(), Error> {
     let props = schema.get("properties").and_then(Value::as_object);
     let required: Vec<&str> = schema.get("required").and_then(Value::as_array).map(|r| r.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
     // Sem parâmetros declarados não há contrato a conferir: a ferramenta recebe o que vier.
     let Some(props) = props.filter(|p| !p.is_empty()) else { return Ok(()) };
     let Some(given) = args.as_object() else {
-        return Err(format!("os argumentos precisam ser um objeto JSON com: {}", expected(props, &required)));
+        return Err(Error::Argument(format!("os argumentos precisam ser um objeto JSON com: {}", expected(props, &required))));
     };
 
     let mut problems: Vec<String> = Vec::new();
@@ -39,7 +40,7 @@ pub fn check(schema: &Value, args: &Value) -> Result<(), String> {
     if problems.is_empty() {
         Ok(())
     } else {
-        Err(format!("argumentos inválidos: {}. Use exatamente: {}", problems.join("; "), expected(props, &required)))
+        Err(Error::Argument(format!("argumentos inválidos: {}. Use exatamente: {}", problems.join("; "), expected(props, &required))))
     }
 }
 
@@ -105,15 +106,15 @@ mod tests {
     #[test]
     fn a_wrong_name_says_what_is_missing_and_what_exists() {
         let err = check(&schema(), &json!({"arquivo": "a.sh"})).unwrap_err();
-        assert!(err.contains("faltam path"), "{err}");
-        assert!(err.contains("não existem: arquivo"), "{err}");
-        assert!(err.contains("path (texto, obrigatório)") && err.contains("args (lista)"), "{err}");
+        assert!(err.to_string().contains("faltam path"), "{err}");
+        assert!(err.to_string().contains("não existem: arquivo"), "{err}");
+        assert!(err.to_string().contains("path (texto, obrigatório)") && err.to_string().contains("args (lista)"), "{err}");
     }
 
     #[test]
     fn a_wrong_type_is_named() {
         let err = check(&schema(), &json!({"path": "a.sh", "args": "."})).unwrap_err();
-        assert!(err.contains("args deveria ser lista"), "{err}");
+        assert!(err.to_string().contains("args deveria ser lista"), "{err}");
     }
 
     #[test]
@@ -127,7 +128,7 @@ mod tests {
     #[test]
     fn arguments_that_are_not_an_object_are_refused() {
         let err = check(&schema(), &json!("a.sh")).unwrap_err();
-        assert!(err.contains("objeto JSON"), "{err}");
+        assert!(err.to_string().contains("objeto JSON"), "{err}");
     }
 
     #[test]

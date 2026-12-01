@@ -6,6 +6,7 @@
 //! a saída tem teto e diz o que ficou de fora, e uma busca sem resultado é ampliada (palavras soltas e
 //! tradução de termos comuns, ver `query`) antes de responder "nada encontrado".
 
+use crate::core::error::Error;
 use super::query::{self, broaden, find_any, normalize};
 use super::walk::{relative, walk};
 use crate::core::sandbox::resolve;
@@ -72,11 +73,11 @@ impl FileHits {
     }
 }
 
-fn grep(root: &Path, args: &Value) -> Result<String, String> {
+fn grep(root: &Path, args: &Value) -> Result<String, Error> {
     let pattern = str_arg(args, "pattern")?;
     let terms = query::terms(pattern);
     if terms.is_empty() {
-        return Err("'pattern' vazio".into());
+        return Err(Error::Tool("'pattern' vazio".into()));
     }
     let start = resolve(root, args.get("path").and_then(Value::as_str).unwrap_or("."))?;
     let ext = args.get("ext").and_then(Value::as_str).map(|e| e.trim().trim_start_matches('*').trim_start_matches('.').to_lowercase());

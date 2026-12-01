@@ -178,7 +178,7 @@ mod tests {
     struct NoCatalog;
 
     impl bitclaw::models::ModelCatalog for NoCatalog {
-        fn list(&self) -> Result<Vec<bitclaw::models::ModelInfo>, String> {
+        fn list(&self) -> Result<Vec<bitclaw::models::ModelInfo>, bitclaw::core::error::Error> {
             Ok(Vec::new())
         }
     }

@@ -1,27 +1,28 @@
 //! Resolve caminhos do agente dentro da pasta do projeto: recusa caminhos absolutos, `..` e
 //! symlinks que saem dela.
 
+use super::error::Error;
 use std::path::{Component, Path, PathBuf};
 
 // Resolve um caminho relativo dentro de `root` (já canonicalizado).
 // Recusa caminhos absolutos, `..` e qualquer caminho que, após resolver
 // symlinks, saia de `root`.
-pub fn resolve(root: &Path, rel: &str) -> Result<PathBuf, String> {
+pub fn resolve(root: &Path, rel: &str) -> Result<PathBuf, Error> {
     let rel = rel.trim();
     if rel.is_empty() {
-        return Err("caminho vazio".into());
+        return Err(Error::Sandbox("caminho vazio".into()));
     }
     // ESC, CR, quebra de linha e afins nunca fazem parte de um nome legítimo. Aparecem em prévias,
     // passos e erros, onde poderiam esconder texto ou injetar comandos de terminal.
     if rel.chars().any(char::is_control) {
-        return Err("caminho com caracteres de controle não é permitido".into());
+        return Err(Error::Sandbox("caminho com caracteres de controle não é permitido".into()));
     }
     let p = Path::new(rel);
     if p.is_absolute() {
-        return Err("caminho absoluto não é permitido".into());
+        return Err(Error::Sandbox("caminho absoluto não é permitido".into()));
     }
     if p.components().any(|c| matches!(c, Component::ParentDir)) {
-        return Err("'..' não é permitido".into());
+        return Err(Error::Sandbox("'..' não é permitido".into()));
     }
 
     let joined = root.join(p);
@@ -31,15 +32,15 @@ pub fn resolve(root: &Path, rel: &str) -> Result<PathBuf, String> {
     let mut existing = joined.clone();
     while existing.symlink_metadata().is_err() {
         if !existing.pop() {
-            return Err("caminho inválido".into());
+            return Err(Error::Sandbox("caminho inválido".into()));
         }
     }
     // Para um link quebrado, canonicalize falha: recusa em vez de confiar no destino.
     let real = existing
         .canonicalize()
-        .map_err(|_| "link simbólico quebrado ou inacessível no caminho".to_string())?;
+        .map_err(|_| Error::Sandbox("link simbólico quebrado ou inacessível no caminho".to_string()))?;
     if !real.starts_with(root) {
-        return Err("caminho fora do diretório permitido (symlink?)".into());
+        return Err(Error::Sandbox("caminho fora do diretório permitido (symlink?)".into()));
     }
     Ok(joined)
 }

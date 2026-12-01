@@ -1,5 +1,6 @@
 //! Catálogo do OpenRouter, lido de `GET /models`.
 
+use crate::core::error::Error;
 use super::auth::ApiKey;
 use crate::core::models::{Effort, ModelCapabilities, ModelCatalog, ModelInfo, Reasoning};
 use serde_json::Value;
@@ -18,21 +19,21 @@ impl OpenRouterCatalog {
 
 impl ModelCatalog for OpenRouterCatalog {
     // Só modelos que chamam ferramentas: sem isso o agente não faz nada útil.
-    fn list(&self) -> Result<Vec<ModelInfo>, String> {
+    fn list(&self) -> Result<Vec<ModelInfo>, Error> {
         let http = reqwest::blocking::Client::builder()
             .timeout(Duration::from_secs(20))
             .build()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| Error::Model(e.to_string()))?;
         let mut request = http.get(format!("{}/models", self.base_url));
         if let Some(key) = &self.key {
             request = request.header("Authorization", key.bearer());
         }
         let redact = |text: String| self.key.as_ref().map_or(text.clone(), |k| k.redact(&text));
-        let resp = request.send().map_err(|e| redact(format!("falha ao falar com o OpenRouter ({}): {e}", self.base_url)))?;
+        let resp = request.send().map_err(|e| Error::Model(redact(format!("falha ao falar com o OpenRouter ({}): {e}", self.base_url))))?;
         if !resp.status().is_success() {
-            return Err(format!("OpenRouter respondeu HTTP {} ao listar modelos", resp.status()));
+            return Err(Error::Model(format!("OpenRouter respondeu HTTP {} ao listar modelos", resp.status())));
         }
-        let v: Value = resp.json().map_err(|e| e.to_string())?;
+        let v: Value = resp.json().map_err(|e| Error::Model(e.to_string()))?;
         let mut models: Vec<ModelInfo> = v
             .get("data")
             .and_then(Value::as_array)

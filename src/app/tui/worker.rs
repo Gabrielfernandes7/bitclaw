@@ -154,7 +154,7 @@ where
                 cancel.store(false, Ordering::Relaxed);
                 bitclaw::toolkit::fs::journal::begin_turn(session.root());
                 let result = session.submit(&text, &progress);
-                let _ = tx.send(UiEvent::Done { result: result.map(Box::new), usage: session.usage() });
+                let _ = tx.send(UiEvent::Done { result: result.map(Box::new).map_err(|e| e.to_string()), usage: session.usage() });
             }
             Command::Clear => {
                 session.clear();
@@ -167,7 +167,7 @@ where
                         let _ = tx.send(UiEvent::Usage(session.usage()));
                         format!("contexto: {tokens} tokens")
                     }
-                    Err(e) => e,
+                    Err(e) => e.to_string(),
                 };
                 let _ = tx.send(UiEvent::Notice(notice));
             }

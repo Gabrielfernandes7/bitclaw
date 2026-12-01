@@ -1,5 +1,6 @@
 //! `delete_file`: remove um arquivo, com prévia, aprovação e backup.
 
+use crate::core::error::Error;
 use crate::core::sandbox::resolve;
 use crate::core::tool::{Approver, Outcome, Tool, ToolContext, ToolSpec, str_arg, wrap};
 use serde_json::{json, Value};
@@ -40,14 +41,14 @@ impl Tool for DeleteFile {
     }
 }
 
-fn delete_file(root: &Path, args: &Value, approver: &dyn Approver) -> Result<Outcome, String> {
+fn delete_file(root: &Path, args: &Value, approver: &dyn Approver) -> Result<Outcome, Error> {
     let rel = str_arg(args, "path")?;
     let path = resolve(root, rel)?;
     if path.is_dir() {
-        return Err(format!("{rel} é uma pasta; delete_file remove só arquivos"));
+        return Err(Error::Tool(format!("{rel} é uma pasta; delete_file remove só arquivos")));
     }
     if !path.is_file() {
-        return Err(format!("{rel} não existe.{}", super::walk::same_name_hint(root, rel)));
+        return Err(Error::Tool(format!("{rel} não existe.{}", super::walk::same_name_hint(root, rel))));
     }
 
     let content = fs::read_to_string(&path).unwrap_or_default();
@@ -62,7 +63,7 @@ fn delete_file(root: &Path, args: &Value, approver: &dyn Approver) -> Result<Out
     // Backup antes de remover, no mesmo formato da edição.
     let copia = backup(root, rel, &content)?;
 
-    fs::remove_file(&path).map_err(|e| e.to_string())?;
+    fs::remove_file(&path).map_err(|e| Error::Tool(e.to_string()))?;
     journal::record(root, "removido", rel, Some(&copia), None);
     Ok(Outcome::Done(format!("arquivo removido: {rel} (cópia em {BACKUP_DIR}/)")))
 }

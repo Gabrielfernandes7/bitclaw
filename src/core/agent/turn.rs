@@ -1,5 +1,6 @@
 //! O loop do turno: modelo → ferramentas → modelo, até a resposta final.
 
+use crate::core::error::Error;
 use super::guard::{LOOPING, LoopGuard};
 use super::model::{ChatModel, Reply};
 use super::report::{Action, Progress, TurnReport, TurnStats};
@@ -92,7 +93,7 @@ pub fn run_turn(
     approver: &dyn Approver,
     ctx: &mut ContextManager,
     progress: &dyn Progress,
-) -> Result<TurnReport, String> {
+) -> Result<TurnReport, Error> {
     run_turn_with(model, registry, root, messages, approver, ctx, progress, Limits::default(), None)
 }
 
@@ -113,7 +114,7 @@ pub fn run_turn_with(
     progress: &dyn Progress,
     limits: Limits,
     verifier: Option<&dyn Verifier>,
-) -> Result<TurnReport, String> {
+) -> Result<TurnReport, Error> {
     let started = Instant::now();
     let mut report = turn_loop(model, registry, root, messages, approver, ctx, progress, limits, verifier)?;
     report.stats.elapsed = started.elapsed();
@@ -128,7 +129,7 @@ fn ask_model(
     tools: &[crate::core::tool::ToolSpec],
     progress: &dyn Progress,
     stats: &mut TurnStats,
-) -> Result<(Reply, bool), String> {
+) -> Result<(Reply, bool), Error> {
     progress.model_waiting(true);
     let mut guard = LoopGuard::default();
     let started = Instant::now();
@@ -156,7 +157,7 @@ fn turn_loop(
     progress: &dyn Progress,
     limits: Limits,
     verifier: Option<&dyn Verifier>,
-) -> Result<TurnReport, String> {
+) -> Result<TurnReport, Error> {
     let mut verify_rounds = 0;
     let mut report = TurnReport::default();
     let mut last_call: Option<String> = None;
@@ -445,7 +446,7 @@ fn finish_without_tools(
     progress: &dyn Progress,
     mut report: TurnReport,
     fallback: String,
-) -> Result<TurnReport, String> {
+) -> Result<TurnReport, Error> {
     let prompt = json!({
         "role": "user",
         "content": "Você já tem os resultados das ferramentas acima. Responda agora ao pedido usando só o que eles trouxeram, sem chamar mais ferramentas."

@@ -6,6 +6,7 @@
 //! Seleção de modelo e esforço de raciocínio são dimensões separadas: trocar um não muda o outro,
 //! mas o esforço é sempre validado contra as capacidades do modelo ativo.
 
+use super::error::Error;
 // Esforço compartilhado entre a interface, o agente e o cliente: o `/effort` escreve, a próxima requisição lê.
 pub type SharedEffort = std::sync::Arc<std::sync::Mutex<Effort>>;
 
@@ -110,18 +111,18 @@ impl ModelCapabilities {
     }
 
     // Valida um pedido explícito do usuário. A mensagem de erro diz quais níveis existem.
-    pub fn validate(&self, wanted: Effort) -> Result<Effort, String> {
+    pub fn validate(&self, wanted: Effort) -> Result<Effort, Error> {
         if self.supports(wanted) {
             return Ok(wanted);
         }
         let names: Vec<&str> = self.supported_efforts().into_iter().map(Effort::as_str).collect();
-        Err(format!("este modelo não aceita esforço '{}'. Níveis disponíveis: {}", wanted.as_str(), names.join(", ")))
+        Err(Error::Argument(format!("este modelo não aceita esforço '{}'. Níveis disponíveis: {}", wanted.as_str(), names.join(", "))))
     }
 
     // Interpreta o texto de `/effort <nível>` contra as capacidades do modelo.
-    pub fn parse_for(&self, text: &str) -> Result<Effort, String> {
+    pub fn parse_for(&self, text: &str) -> Result<Effort, Error> {
         let wanted = Effort::parse(text).ok_or_else(|| {
-            format!("nível desconhecido: '{text}'. Use off, low, medium ou high.")
+            Error::Argument(format!("nível desconhecido: '{text}'. Use off, low, medium ou high."))
         })?;
         self.validate(wanted)
     }
@@ -170,10 +171,10 @@ impl ModelInfo {
 
 // Lista os modelos disponíveis em um provedor. Cada provedor implementa a sua.
 pub trait ModelCatalog {
-    fn list(&self) -> Result<Vec<ModelInfo>, String>;
+    fn list(&self) -> Result<Vec<ModelInfo>, Error>;
 
     // Busca um modelo pelo id exato. Modelo ausente vira `None`, não erro: o chamador decide.
-    fn find(&self, id: &str) -> Result<Option<ModelInfo>, String> {
+    fn find(&self, id: &str) -> Result<Option<ModelInfo>, Error> {
         Ok(self.list()?.into_iter().find(|m| m.id == id))
     }
 }
@@ -209,7 +210,7 @@ mod tests {
     fn validation_rejects_levels_the_model_does_not_have() {
         assert_eq!(levels().validate(Effort::High), Ok(Effort::High));
         let err = toggle().validate(Effort::High).unwrap_err();
-        assert!(err.contains("off, on"), "{err}");
+        assert!(err.to_string().contains("off, on"), "{err}");
         assert!(plain().validate(Effort::Low).is_err());
         assert_eq!(plain().validate(Effort::Off), Ok(Effort::Off), "desligar é sempre permitido");
     }
@@ -248,7 +249,7 @@ mod tests {
     fn effort_text_is_checked_against_the_model() {
         assert_eq!(levels().parse_for("low"), Ok(Effort::Low));
         assert!(toggle().parse_for("high").is_err());
-        assert!(levels().parse_for("maximo").unwrap_err().contains("maximo"));
+        assert!(levels().parse_for("maximo").unwrap_err().to_string().contains("maximo"));
     }
 
     #[test]

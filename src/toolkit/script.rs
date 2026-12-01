@@ -5,6 +5,7 @@
 //! não é concedido por `--yes`. O script roda com as permissões do usuário, sem isolamento. O que
 //! esta ferramenta garante é que o usuário só aprova o que vê e que o processo não fica pendurado.
 
+use crate::core::error::Error;
 use super::process;
 use crate::core::sandbox::resolve;
 use crate::core::tool::{Approver, Outcome, Preview, PreviewLine, Tool, ToolContext, ToolSpec, str_arg, wrap};
@@ -83,14 +84,14 @@ impl Tool for RunPython {
     }
 }
 
-fn run_python(root: &Path, args: &Value, approver: &dyn Approver, limit: Duration) -> Result<Outcome, String> {
+fn run_python(root: &Path, args: &Value, approver: &dyn Approver, limit: Duration) -> Result<Outcome, Error> {
     let code = str_arg(args, "code")?;
     if code.trim().is_empty() {
-        return Err("'code' está vazio".into());
+        return Err(Error::Tool("'code' está vazio".into()));
     }
     let total = code.lines().count();
     if total > MAX_SCRIPT_LINES || code.len() as u64 > MAX_SCRIPT_BYTES {
-        return Err(format!("o código tem {total} linhas; o máximo é {MAX_SCRIPT_LINES} linhas e {MAX_SCRIPT_BYTES} bytes para o usuário conseguir revisar. Divida em partes menores"));
+        return Err(Error::Tool(format!("o código tem {total} linhas; o máximo é {MAX_SCRIPT_LINES} linhas e {MAX_SCRIPT_BYTES} bytes para o usuário conseguir revisar. Divida em partes menores")));
     }
     let mut lines = vec![PreviewLine::Context("$ python3 -I -c <código abaixo>".into()), PreviewLine::Context(String::new())];
     lines.extend(code.lines().map(|l| PreviewLine::Context(visible(l))));
@@ -102,12 +103,12 @@ fn run_python(root: &Path, args: &Value, approver: &dyn Approver, limit: Duratio
 }
 
 #[cfg(not(unix))]
-fn execute_python(_root: &Path, _code: &str, _limit: Duration) -> Result<Outcome, String> {
-    Err("run_python só funciona em macOS e Linux".into())
+fn execute_python(_root: &Path, _code: &str, _limit: Duration) -> Result<Outcome, Error> {
+    Err(Error::Tool("run_python só funciona em macOS e Linux".into()))
 }
 
 #[cfg(unix)]
-fn execute_python(root: &Path, code: &str, limit: Duration) -> Result<Outcome, String> {
+fn execute_python(root: &Path, code: &str, limit: Duration) -> Result<Outcome, Error> {
     let mut command = Command::new("python3");
     // -I: modo isolado, sem variáveis PYTHON* nem o diretório atual no caminho de importação.
     command.args(["-I", "-c", code]);
@@ -166,28 +167,28 @@ fn shebang_for(rel: &str) -> &'static str {
     }
 }
 
-fn run_script(root: &Path, args: &Value, approver: &dyn Approver, limit: Duration) -> Result<Outcome, String> {
+fn run_script(root: &Path, args: &Value, approver: &dyn Approver, limit: Duration) -> Result<Outcome, Error> {
     let rel = str_arg(args, "path")?;
     let extra: Vec<String> = match args.get("args") {
         None | Some(Value::Null) => Vec::new(),
         Some(Value::Array(items)) => items
             .iter()
-            .map(|v| v.as_str().map(str::to_string).ok_or("'args' deve ter só textos"))
+            .map(|v| v.as_str().map(str::to_string).ok_or(Error::Tool("'args' deve ter só textos".into())))
             .collect::<Result<_, _>>()?,
-        Some(_) => return Err("'args' deve ser uma lista de textos".into()),
+        Some(_) => return Err(Error::Tool("'args' deve ser uma lista de textos".into())),
     };
     let path = resolve(root, rel)?;
-    let meta = fs::metadata(&path).map_err(|_| format!("{rel} não existe: crie o script antes com create_file"))?;
+    let meta = fs::metadata(&path).map_err(|_| Error::Tool(format!("{rel} não existe: crie o script antes com create_file")))?;
     if !meta.is_file() {
-        return Err(format!("{rel} não é um arquivo"));
+        return Err(Error::Tool(format!("{rel} não é um arquivo")));
     }
     if meta.len() > MAX_SCRIPT_BYTES {
-        return Err(format!("{rel} tem {} bytes; o máximo é {MAX_SCRIPT_BYTES}. Divida em scripts menores", meta.len()));
+        return Err(Error::Tool(format!("{rel} tem {} bytes; o máximo é {MAX_SCRIPT_BYTES}. Divida em scripts menores", meta.len())));
     }
-    let content = fs::read_to_string(&path).map_err(|_| format!("{rel} não é um arquivo de texto"))?;
+    let content = fs::read_to_string(&path).map_err(|_| Error::Tool(format!("{rel} não é um arquivo de texto")))?;
     let total = content.lines().count();
     if total > MAX_SCRIPT_LINES {
-        return Err(format!("{rel} tem {total} linhas; o máximo é {MAX_SCRIPT_LINES} para o usuário conseguir revisar. Divida em scripts menores"));
+        return Err(Error::Tool(format!("{rel} tem {total} linhas; o máximo é {MAX_SCRIPT_LINES} para o usuário conseguir revisar. Divida em scripts menores")));
     }
 
     if !approver.approve_run(&run_preview(rel, &extra, &content)) {
@@ -195,7 +196,7 @@ fn run_script(root: &Path, args: &Value, approver: &dyn Approver, limit: Duratio
     }
     // O que foi aprovado é o que roda: se o arquivo mudou no meio do caminho, não executa.
     if fs::read_to_string(&path).ok().as_deref() != Some(content.as_str()) {
-        return Err(format!("{rel} mudou depois da aprovação; nada foi executado"));
+        return Err(Error::Tool(format!("{rel} mudou depois da aprovação; nada foi executado")));
     }
     execute(root, rel, &path, interpreter_for(rel, &content), &extra, limit)
 }
@@ -206,17 +207,17 @@ pub(super) fn run_process(
     _root: &Path,
     _limit: Duration,
     _spawn_error: impl FnOnce(&std::io::Error) -> String,
-) -> Result<Outcome, String> {
-    Err("executar comandos só funciona em macOS e Linux".into())
+) -> Result<Outcome, Error> {
+    Err(Error::Tool("executar comandos só funciona em macOS e Linux".into()))
 }
 
 #[cfg(not(unix))]
-fn execute(_root: &Path, _rel: &str, _path: &Path, _interpreter: Option<&str>, _extra: &[String], _limit: Duration) -> Result<Outcome, String> {
-    Err("run_script só funciona em macOS e Linux".into())
+fn execute(_root: &Path, _rel: &str, _path: &Path, _interpreter: Option<&str>, _extra: &[String], _limit: Duration) -> Result<Outcome, Error> {
+    Err(Error::Tool("run_script só funciona em macOS e Linux".into()))
 }
 
 #[cfg(unix)]
-fn execute(root: &Path, rel: &str, path: &Path, interpreter: Option<&str>, extra: &[String], limit: Duration) -> Result<Outcome, String> {
+fn execute(root: &Path, rel: &str, path: &Path, interpreter: Option<&str>, extra: &[String], limit: Duration) -> Result<Outcome, Error> {
     use std::os::unix::fs::PermissionsExt;
 
     let mut command = match interpreter {
@@ -228,9 +229,9 @@ fn execute(root: &Path, rel: &str, path: &Path, interpreter: Option<&str>, extra
         }
         None => {
             // `chmod u+x`: só o dono ganha permissão de execução.
-            let mut permissions = fs::metadata(path).map_err(|e| e.to_string())?.permissions();
+            let mut permissions = fs::metadata(path).map_err(|e| Error::Tool(e.to_string()))?.permissions();
             permissions.set_mode(permissions.mode() | 0o100);
-            fs::set_permissions(path, permissions).map_err(|e| format!("não consegui aplicar chmod em {rel}: {e}"))?;
+            fs::set_permissions(path, permissions).map_err(|e| Error::Tool(format!("não consegui aplicar chmod em {rel}: {e}")))?;
             Command::new(path)
         }
     };
@@ -252,7 +253,7 @@ pub(super) fn run_process(
     root: &Path,
     limit: Duration,
     spawn_error: impl FnOnce(&std::io::Error) -> String,
-) -> Result<Outcome, String> {
+) -> Result<Outcome, Error> {
     command.current_dir(root).env_clear();
     for key in KEPT_ENV {
         if let Some(value) = std::env::var_os(key) {

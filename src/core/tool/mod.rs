@@ -9,6 +9,7 @@ pub use registry::Registry;
 
 use serde_json::{json, Value};
 use std::path::Path;
+use crate::core::error::Error;
 
 // Limite do resultado de `read_file`. Com num_ctx de 8192 tokens, 100 KB estouraria o contexto de um modelo de 4B.
 pub const MAX_READ_BYTES: usize = 8_000;
@@ -136,12 +137,13 @@ pub trait Tool {
     fn run(&self, ctx: &ToolContext, args: &Value) -> Outcome;
 }
 
-pub(crate) fn wrap(result: Result<Outcome, String>) -> Outcome {
-    result.unwrap_or_else(Outcome::Error)
+// Uma falha de ferramenta vira `Outcome::Error` com a mensagem; serve a `String` e a `Error`.
+pub(crate) fn wrap<E: std::fmt::Display>(result: Result<Outcome, E>) -> Outcome {
+    result.unwrap_or_else(|e| Outcome::Error(e.to_string()))
 }
 
-pub(crate) fn str_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
+pub(crate) fn str_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, Error> {
     args.get(key)
         .and_then(Value::as_str)
-        .ok_or_else(|| format!("argumento '{key}' ausente ou inválido"))
+        .ok_or_else(|| Error::Argument(format!("argumento '{key}' ausente ou inválido")))
 }

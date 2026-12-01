@@ -15,8 +15,8 @@ struct FakeModel {
 }
 
 impl ChatModel for FakeModel {
-    fn complete(&self, _messages: &[Value], _tools: &[ToolSpec]) -> Result<Reply, String> {
-        let message = self.replies.borrow_mut().pop_front().ok_or_else(|| "roteiro esgotado".to_string())?;
+    fn complete(&self, _messages: &[Value], _tools: &[ToolSpec]) -> Result<Reply, crate::core::error::Error> {
+        let message = self.replies.borrow_mut().pop_front().ok_or_else(|| crate::core::error::Error::Model("roteiro esgotado".into()))?;
         Ok(Reply { message, prompt_tokens: None, output_tokens: None })
     }
 }
@@ -77,7 +77,7 @@ fn root(name: &str) -> std::path::PathBuf {
     dir.canonicalize().unwrap()
 }
 
-fn run(model: &dyn ChatModel, registry: &Registry, r: &Path, msgs: &mut Vec<Value>, approver: &dyn Approver) -> Result<TurnReport, String> {
+fn run(model: &dyn ChatModel, registry: &Registry, r: &Path, msgs: &mut Vec<Value>, approver: &dyn Approver) -> Result<TurnReport, crate::core::error::Error> {
     run_turn(model, registry, r, msgs, approver, &mut ctx(), &Silent)
 }
 
@@ -344,7 +344,7 @@ fn oversized_current_turn_stops_with_error() {
 fn calibration_uses_prompt_tokens_from_provider() {
     struct Counted;
     impl ChatModel for Counted {
-        fn complete(&self, _m: &[Value], _t: &[ToolSpec]) -> Result<Reply, String> {
+        fn complete(&self, _m: &[Value], _t: &[ToolSpec]) -> Result<Reply, crate::core::error::Error> {
             Ok(Reply { message: json!({"role": "assistant", "content": "ok"}), prompt_tokens: Some(500), output_tokens: None })
         }
     }
@@ -395,10 +395,10 @@ fn a_cancel_while_waiting_for_the_first_chunk_stops_the_call() {
     // Um modelo que ainda está carregando: só acorda o sink, nunca entrega texto.
     struct Loading(Cell<usize>);
     impl ChatModel for Loading {
-        fn complete(&self, _m: &[Value], _t: &[ToolSpec]) -> Result<Reply, String> {
-            Err("só o streaming é usado".into())
+        fn complete(&self, _m: &[Value], _t: &[ToolSpec]) -> Result<Reply, crate::core::error::Error> {
+            Err(crate::core::error::Error::Model("só o streaming é usado".into()))
         }
-        fn complete_streaming(&self, _m: &[Value], _t: &[ToolSpec], on_chunk: &mut dyn FnMut(Chunk) -> bool) -> Result<Reply, String> {
+        fn complete_streaming(&self, _m: &[Value], _t: &[ToolSpec], on_chunk: &mut dyn FnMut(Chunk) -> bool) -> Result<Reply, crate::core::error::Error> {
             for _ in 0..1000 {
                 self.0.set(self.0.get() + 1);
                 if !on_chunk(Chunk::Idle) {
@@ -429,10 +429,10 @@ fn a_looping_model_is_cut_off_early_with_a_clear_reason() {
     use std::cell::Cell;
     struct Stuck(Cell<usize>);
     impl ChatModel for Stuck {
-        fn complete(&self, _m: &[Value], _t: &[ToolSpec]) -> Result<Reply, String> {
-            Err("só o streaming é usado".into())
+        fn complete(&self, _m: &[Value], _t: &[ToolSpec]) -> Result<Reply, crate::core::error::Error> {
+            Err(crate::core::error::Error::Model("só o streaming é usado".into()))
         }
-        fn complete_streaming(&self, _m: &[Value], _t: &[ToolSpec], on_chunk: &mut dyn FnMut(Chunk) -> bool) -> Result<Reply, String> {
+        fn complete_streaming(&self, _m: &[Value], _t: &[ToolSpec], on_chunk: &mut dyn FnMut(Chunk) -> bool) -> Result<Reply, crate::core::error::Error> {
             let mut said = String::new();
             for _ in 0..500 {
                 let piece = "Taxa: 144 máquina-dias produzem 800 apostilas.\n";
@@ -457,7 +457,7 @@ fn the_reasoning_of_each_call_reaches_the_progress() {
     use std::cell::RefCell;
     struct Thinker;
     impl ChatModel for Thinker {
-        fn complete(&self, _m: &[Value], _t: &[ToolSpec]) -> Result<Reply, String> {
+        fn complete(&self, _m: &[Value], _t: &[ToolSpec]) -> Result<Reply, crate::core::error::Error> {
             let message = json!({"role": "assistant", "content": "ok", "thinking": "300 / 8 = 37,5; 720 / 37,5 = 19,2"});
             Ok(Reply { message, prompt_tokens: None, output_tokens: None })
         }
@@ -714,9 +714,9 @@ struct Recording {
 }
 
 impl ChatModel for Recording {
-    fn complete(&self, messages: &[Value], _tools: &[ToolSpec]) -> Result<Reply, String> {
+    fn complete(&self, messages: &[Value], _tools: &[ToolSpec]) -> Result<Reply, crate::core::error::Error> {
         self.seen.borrow_mut().push(messages.to_vec());
-        let message = self.replies.borrow_mut().pop_front().ok_or_else(|| "roteiro esgotado".to_string())?;
+        let message = self.replies.borrow_mut().pop_front().ok_or_else(|| crate::core::error::Error::Model("roteiro esgotado".into()))?;
         Ok(Reply { message, prompt_tokens: None, output_tokens: None })
     }
 }
@@ -795,7 +795,7 @@ fn an_error_from_the_forced_final_call_is_not_reported_as_a_repeated_call() {
     // O roteiro acaba antes do pedido final: o provedor falha nessa chamada.
     let model = fake(vec![same(), same(), same()]);
     let result = run(&model, &crate::toolkit::default_registry(), &r, &mut start(), &AutoApprover);
-    assert_eq!(result.err().as_deref(), Some("roteiro esgotado"));
+    assert_eq!(result.err().map(|e| e.to_string()).as_deref(), Some("roteiro esgotado"));
 }
 
 #[test]
@@ -806,10 +806,10 @@ fn a_looping_forced_final_is_cut_off_early() {
         pieces: Cell<usize>,
     }
     impl ChatModel for StuckAtTheEnd {
-        fn complete(&self, _m: &[Value], _t: &[ToolSpec]) -> Result<Reply, String> {
-            Err("só o streaming é usado".into())
+        fn complete(&self, _m: &[Value], _t: &[ToolSpec]) -> Result<Reply, crate::core::error::Error> {
+            Err(crate::core::error::Error::Model("só o streaming é usado".into()))
         }
-        fn complete_streaming(&self, _m: &[Value], tools: &[ToolSpec], on_chunk: &mut dyn FnMut(Chunk) -> bool) -> Result<Reply, String> {
+        fn complete_streaming(&self, _m: &[Value], tools: &[ToolSpec], on_chunk: &mut dyn FnMut(Chunk) -> bool) -> Result<Reply, crate::core::error::Error> {
             self.calls.set(self.calls.get() + 1);
             if !tools.is_empty() {
                 return Ok(Reply { message: call("list_dir", json!({"path": "."})), prompt_tokens: None, output_tokens: None });
@@ -878,7 +878,7 @@ fn the_retry_nudge_is_sent_only_with_the_retry() {
     use std::cell::Cell;
     struct Spy(FakeModel, Cell<usize>, RefCell<Vec<bool>>);
     impl ChatModel for Spy {
-        fn complete(&self, messages: &[Value], tools: &[ToolSpec]) -> Result<Reply, String> {
+        fn complete(&self, messages: &[Value], tools: &[ToolSpec]) -> Result<Reply, crate::core::error::Error> {
             let nudged = messages.last().is_some_and(|m| m["content"].as_str().is_some_and(|c| c.contains("veio vazia")));
             self.2.borrow_mut().push(nudged);
             self.1.set(self.1.get() + 1);
@@ -1007,8 +1007,8 @@ fn an_invented_parameter_is_refused_before_the_tool_runs() {
 struct Counting(RefCell<VecDeque<(Value, u64, u64)>>);
 
 impl ChatModel for Counting {
-    fn complete(&self, _messages: &[Value], _tools: &[ToolSpec]) -> Result<Reply, String> {
-        let (message, prompt, output) = self.0.borrow_mut().pop_front().ok_or("roteiro esgotado")?;
+    fn complete(&self, _messages: &[Value], _tools: &[ToolSpec]) -> Result<Reply, crate::core::error::Error> {
+        let (message, prompt, output) = self.0.borrow_mut().pop_front().ok_or(crate::core::error::Error::Model("roteiro esgotado".into()))?;
         Ok(Reply { message, prompt_tokens: Some(prompt), output_tokens: Some(output) })
     }
 }

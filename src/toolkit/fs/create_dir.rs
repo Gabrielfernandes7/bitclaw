@@ -1,5 +1,6 @@
 //! `create_dir`: cria uma pasta nova e vazia, com prévia e aprovação.
 
+use crate::core::error::Error;
 use crate::core::sandbox::resolve;
 use crate::core::tool::{Approver, Outcome, Tool, ToolContext, ToolSpec, str_arg, wrap};
 use serde_json::{json, Value};
@@ -37,16 +38,16 @@ impl Tool for CreateDir {
     }
 }
 
-fn create_dir(root: &Path, args: &Value, approver: &dyn Approver) -> Result<Outcome, String> {
+fn create_dir(root: &Path, args: &Value, approver: &dyn Approver) -> Result<Outcome, Error> {
     let rel = str_arg(args, "path")?;
     let path = resolve(root, rel)?;
     if path.symlink_metadata().is_ok() {
-        return Err(format!("{rel} já existe"));
+        return Err(Error::Tool(format!("{rel} já existe")));
     }
     let preview = Preview::new(format!("nova pasta {rel}"), vec![PreviewLine::Added(format!("{rel}/"))]);
     if !approver.approve(&preview) {
         return Ok(Outcome::Refused("usuário recusou a criação; nenhuma pasta foi criada".into()));
     }
-    fs::create_dir_all(&path).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&path).map_err(|e| Error::Tool(e.to_string()))?;
     Ok(Outcome::Done(format!("pasta criada: {rel}")))
 }

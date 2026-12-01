@@ -148,7 +148,7 @@ impl AppState {
                 *locked(&self.settings.effort) = effort;
                 format!("esforço: {}", effort.as_str())
             }
-            Err(msg) => msg,
+            Err(msg) => msg.to_string(),
         };
         self.print(vec![note(&text), Line::default()])
     }

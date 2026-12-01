@@ -116,7 +116,7 @@ impl Registry {
     // O problema dos argumentos de uma chamada, pelo schema que a ferramenta declara; `None` se estão
     // certos ou se a ferramenta não existe. É a mesma conferência que `execute` faz antes de rodar.
     pub fn argument_problem(&self, name: &str, args: &Value) -> Option<String> {
-        super::args::check(&self.find(name)?.spec().parameters, args).err()
+        super::args::check(&self.find(name)?.spec().parameters, args).err().map(|e| e.to_string())
     }
 
     // Ver `Tool::repair`. `None` também quando a ferramenta não existe.

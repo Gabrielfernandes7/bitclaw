@@ -12,6 +12,7 @@
 //!
 //! A execução (ambiente reduzido, prazo, saída limitada) é a mesma do `run_script`.
 
+use crate::core::error::Error;
 use super::script::{run_process, visible, RUN_TIMEOUT};
 use crate::core::sandbox::resolve;
 use crate::core::tool::{Annotations, Approver, Outcome, Preview, PreviewLine, Tool, ToolContext, ToolSpec, str_arg, wrap};
@@ -56,20 +57,20 @@ fn denied(program: &str) -> String {
 }
 
 // A classe de uma chamada, ou o motivo da recusa, sem olhar os caminhos: só o programa e os argumentos.
-fn class_of(program: &str, args: &[String]) -> Result<Class, String> {
+fn class_of(program: &str, args: &[String]) -> Result<Class, Error> {
     if program.is_empty() || program.contains('/') || program.chars().any(|c| c.is_control() || c.is_whitespace()) {
-        return Err("'program' deve ser só o nome do programa (ex.: git), sem caminho nem argumentos; os argumentos vão em 'args'".into());
+        return Err(Error::Tool("'program' deve ser só o nome do programa (ex.: git), sem caminho nem argumentos; os argumentos vão em 'args'".into()));
     }
     if args.len() > MAX_ARGS || args.iter().any(|a| a.chars().count() > MAX_ARG_CHARS || a.chars().any(|c| c.is_control())) {
-        return Err(format!("no máximo {MAX_ARGS} argumentos de até {MAX_ARG_CHARS} caracteres, sem caracteres de controle"));
+        return Err(Error::Tool(format!("no máximo {MAX_ARGS} argumentos de até {MAX_ARG_CHARS} caracteres, sem caracteres de controle")));
     }
     if let Some(flag) = args.iter().find(|a| BLOCKED_FLAGS.iter().any(|b| *a == b || a.starts_with(&format!("{b}=")))) {
-        return Err(format!("a opção {flag} não é permitida"));
+        return Err(Error::Tool(format!("a opção {flag} não é permitida")));
     }
     let class = match program {
         p if READ_PROGRAMS.contains(&p) => {
             if p == "tail" && args.iter().any(|a| a == "-f" || a == "-F") {
-                return Err("tail -f nunca termina; leia o fim do arquivo sem -f".into());
+                return Err(Error::Tool("tail -f nunca termina; leia o fim do arquivo sem -f".into()));
             }
             Class::Read
         }
@@ -77,51 +78,51 @@ fn class_of(program: &str, args: &[String]) -> Result<Class, String> {
         "sed" => {
             let script = match args {
                 [flag, script, ..] if flag == "-n" => script,
-                _ => return Err("sed só lê trechos: sed -n 'N,Mp' arquivo".into()),
+                _ => return Err(Error::Tool("sed só lê trechos: sed -n 'N,Mp' arquivo".into())),
             };
             if !is_line_range(script) {
-                return Err(format!("sed só imprime um intervalo de linhas, como '120,140p'; '{script}' não é isso"));
+                return Err(Error::Tool(format!("sed só imprime um intervalo de linhas, como '120,140p'; '{script}' não é isso")));
             }
             if args[1..].iter().any(|a| a.starts_with('-')) {
-                return Err("sed não aceita opções além de -n".into());
+                return Err(Error::Tool("sed não aceita opções além de -n".into()));
             }
             Class::Read
         }
         "git" => match args.first().map(String::as_str) {
             Some(sub) if GIT_READ.contains(&sub) => Class::Read,
             Some(sub) if GIT_MUTATING.contains(&sub) => Class::Mutating,
-            _ => return Err(denied(program)),
+            _ => return Err(Error::Tool(denied(program))),
         },
         "cargo" => match args.first().map(String::as_str) {
             Some(sub) if CARGO_MUTATING.contains(&sub) => Class::Mutating,
-            _ => return Err(denied(program)),
+            _ => return Err(Error::Tool(denied(program))),
         },
-        _ => return Err(denied(program)),
+        _ => return Err(Error::Tool(denied(program))),
     };
     Ok(class)
 }
 
 // `class_of` mais a checagem dos caminhos. Numa leitura, todo argumento que não é opção tem de ser um
 // caminho que o projeto aceitaria (ou um nome de revisão, como HEAD~1, que também passa).
-pub fn classify(root: &Path, program: &str, args: &[String]) -> Result<Class, String> {
+pub fn classify(root: &Path, program: &str, args: &[String]) -> Result<Class, Error> {
     let class = class_of(program, args)?;
     if class == Class::Read {
         for arg in args.iter().filter(|a| !a.starts_with('-')) {
-            resolve(root, arg).map_err(|e| format!("argumento '{arg}': {e}"))?;
+            resolve(root, arg).map_err(|e| Error::Tool(format!("argumento '{arg}': {e}")))?;
         }
     }
     Ok(class)
 }
 
-fn parse(args: &Value) -> Result<(String, Vec<String>), String> {
+fn parse(args: &Value) -> Result<(String, Vec<String>), Error> {
     let program = str_arg(args, "program")?.to_string();
     let list = match args.get("args") {
         None | Some(Value::Null) => Vec::new(),
         Some(Value::Array(items)) => items
             .iter()
-            .map(|v| v.as_str().map(str::to_string).ok_or("'args' deve ter só textos"))
+            .map(|v| v.as_str().map(str::to_string).ok_or(Error::Tool("'args' deve ter só textos".into())))
             .collect::<Result<_, _>>()?,
-        Some(_) => return Err("'args' deve ser uma lista de textos".into()),
+        Some(_) => return Err(Error::Tool("'args' deve ser uma lista de textos".into())),
     };
     Ok((program, list))
 }
@@ -189,7 +190,7 @@ fn preview(program: &str, args: &[String]) -> Preview {
     )
 }
 
-fn run_command(root: &Path, args: &Value, approver: &dyn Approver, limit: std::time::Duration) -> Result<Outcome, String> {
+fn run_command(root: &Path, args: &Value, approver: &dyn Approver, limit: std::time::Duration) -> Result<Outcome, Error> {
     let (program, list) = parse(args)?;
     let class = classify(root, &program, &list)?;
     if class == Class::Mutating && !approver.approve_run(&preview(&program, &list)) {
@@ -241,7 +242,7 @@ mod tests {
         a.iter().map(|s| s.to_string()).collect()
     }
 
-    fn class(root: &Path, program: &str, args: &[&str]) -> Result<Class, String> {
+    fn class(root: &Path, program: &str, args: &[&str]) -> Result<Class, Error> {
         classify(root, program, &strings(args))
     }
 
@@ -278,7 +279,7 @@ mod tests {
             assert!(class(&r, program, &args).is_err(), "{program} {args:?} deveria ser recusado");
         }
         let e = class(&r, "rm", &["x"]).unwrap_err();
-        assert!(e.contains("sed -n"), "{e}");
+        assert!(e.to_string().contains("sed -n"), "{e}");
     }
 
     #[test]

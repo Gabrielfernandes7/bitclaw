@@ -2,6 +2,7 @@
 //! É outra operação que `grep_files`: aqui não se lê o conteúdo. Serve para "onde fica o widget de
 //! status?" sem percorrer pasta por pasta com `list_dir`.
 
+use crate::core::error::Error;
 use super::query::{self, broaden, find_any, normalize};
 use super::walk::{relative, walk};
 use crate::core::sandbox::resolve;
@@ -46,11 +47,11 @@ impl Tool for FindFiles {
     }
 }
 
-fn find(root: &Path, args: &Value) -> Result<String, String> {
+fn find(root: &Path, args: &Value) -> Result<String, Error> {
     let pattern = args.get("pattern").and_then(Value::as_str).map(str::trim).filter(|p| !p.is_empty());
     let ext = args.get("ext").and_then(Value::as_str).map(|e| e.trim().trim_start_matches('.').to_lowercase()).filter(|e| !e.is_empty());
     if pattern.is_none() && ext.is_none() {
-        return Err("informe 'pattern' (parte do nome) ou 'ext' (extensão, ex.: rs)".into());
+        return Err(Error::Tool("informe 'pattern' (parte do nome) ou 'ext' (extensão, ex.: rs)".into()));
     }
     let start = resolve(root, args.get("path").and_then(Value::as_str).unwrap_or("."))?;
     let walked = walk(root, &start, true);
@@ -61,7 +62,7 @@ fn find(root: &Path, args: &Value) -> Result<String, String> {
     let pattern = pattern.unwrap_or_default();
     let terms = query::terms(pattern);
     if terms.is_empty() {
-        return Err("'pattern' vazio".into());
+        return Err(Error::Tool("'pattern' vazio".into()));
     }
 
     let found = matching(root, &walked.entries, &terms);

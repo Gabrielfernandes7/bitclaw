@@ -63,9 +63,9 @@ impl Approver for SomenteLeitura {
 struct Roteiro(RefCell<VecDeque<Value>>);
 
 impl ChatModel for Roteiro {
-    fn complete(&self, _messages: &[Value], tools: &[ToolSpec]) -> Result<Reply, String> {
+    fn complete(&self, _messages: &[Value], tools: &[ToolSpec]) -> Result<Reply, bitclaw::core::error::Error> {
         assert_eq!(tools[0].name, "buscar_jurisprudencia", "o modelo recebe a ferramenta do fork");
-        let message = self.0.borrow_mut().pop_front().ok_or("roteiro esgotado")?;
+        let message = self.0.borrow_mut().pop_front().ok_or(bitclaw::core::error::Error::Model("roteiro esgotado".into()))?;
         Ok(Reply { message, prompt_tokens: None, output_tokens: None })
     }
 }

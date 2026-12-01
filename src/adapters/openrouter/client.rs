@@ -1,5 +1,6 @@
 //! Cliente do OpenRouter: `ChatModel` sobre `POST /chat/completions`, com streaming SSE.
 
+use crate::core::error::Error;
 use super::auth::ApiKey;
 use super::messages::to_openai;
 use crate::adapters::lines::{self, MAX_CALL};
@@ -30,12 +31,12 @@ impl Client {
         options: SharedOptions,
         caps: ModelCapabilities,
         effort: SharedEffort,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Error> {
         let http = reqwest::blocking::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .timeout(MAX_CALL)
             .build()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| Error::Model(e.to_string()))?;
         Ok(Self { http, base_url, key, key_env, model, options, caps, effort })
     }
 
@@ -102,9 +103,9 @@ pub fn build_body(model: &str, messages: &[Value], tools: &[ToolSpec], options: 
 // `false`, para e fica com o que juntou. Um item `None` vira `Chunk::Idle`, para o sink poder cancelar.
 // As chamadas de ferramenta chegam em pedaços, por `index`; os argumentos são juntados e lidos no fim.
 pub fn fold_sse(
-    lines: impl Iterator<Item = Result<Option<String>, String>>,
+    lines: impl Iterator<Item = Result<Option<String>, Error>>,
     on_chunk: &mut dyn FnMut(Chunk) -> bool,
-) -> Result<Reply, String> {
+) -> Result<Reply, Error> {
     let mut content = String::new();
     let mut thinking = String::new();
     // (id, nome, argumentos em texto), na ordem do `index`.
@@ -123,10 +124,10 @@ pub fn fold_sse(
         if data == "[DONE]" {
             break;
         }
-        let v: Value = serde_json::from_str(data).map_err(|e| format!("resposta inválida do OpenRouter: {e}"))?;
+        let v: Value = serde_json::from_str(data).map_err(|e| Error::Model(format!("resposta inválida do OpenRouter: {e}")))?;
         if let Some(err) = v.get("error") {
             let message = err.get("message").and_then(Value::as_str).unwrap_or("erro sem mensagem");
-            return Err(format!("OpenRouter: {message}"));
+            return Err(Error::Model(format!("OpenRouter: {message}")));
         }
         if let Some(usage) = v.get("usage").filter(|u| u.is_object()) {
             prompt_tokens = usage.get("prompt_tokens").and_then(Value::as_u64).or(prompt_tokens);
@@ -185,7 +186,7 @@ pub fn fold_sse(
 }
 
 impl ChatModel for Client {
-    fn complete(&self, messages: &[Value], tools: &[ToolSpec]) -> Result<Reply, String> {
+    fn complete(&self, messages: &[Value], tools: &[ToolSpec]) -> Result<Reply, Error> {
         self.complete_streaming(messages, tools, &mut |_| true)
     }
 
@@ -194,17 +195,17 @@ impl ChatModel for Client {
         messages: &[Value],
         tools: &[ToolSpec],
         on_chunk: &mut dyn FnMut(Chunk) -> bool,
-    ) -> Result<Reply, String> {
+    ) -> Result<Reply, Error> {
         let resp = self
             .http
             .post(format!("{}/chat/completions", self.base_url))
             .header("Authorization", self.key.bearer())
             .json(&self.body(messages, tools))
             .send()
-            .map_err(|e| self.key.redact(&format!("falha ao falar com o OpenRouter ({}): {e}", self.base_url)))?;
+            .map_err(|e| Error::Model(self.key.redact(&format!("falha ao falar com o OpenRouter ({}): {e}", self.base_url))))?;
         let status = resp.status();
         if !status.is_success() {
-            return Err(self.http_error(status, &resp.text().unwrap_or_default()));
+            return Err(Error::Model(self.http_error(status, &resp.text().unwrap_or_default())));
         }
         fold_sse(lines::stream(resp, "OpenRouter"), on_chunk)
     }
@@ -214,7 +215,7 @@ impl ChatModel for Client {
 mod tests {
     use super::*;
 
-    fn sse(lines: &[&str]) -> impl Iterator<Item = Result<Option<String>, String>> {
+    fn sse(lines: &[&str]) -> impl Iterator<Item = Result<Option<String>, Error>> {
         lines.iter().map(|l| Ok(Some(l.to_string()))).collect::<Vec<_>>().into_iter()
     }
 
@@ -286,7 +287,7 @@ mod tests {
     #[test]
     fn an_error_in_the_stream_is_reported_without_the_raw_payload() {
         let err = fold_sse(sse(&[r#"data: {"error":{"message":"modelo indisponível","code":502}}"#]), &mut |_| true).err().unwrap();
-        assert_eq!(err, "OpenRouter: modelo indisponível");
+        assert_eq!(err.to_string(), "OpenRouter: modelo indisponível");
     }
 
     #[test]
@@ -376,7 +377,7 @@ mod tests {
         let mut c = client("sk-or-segredo");
         c.base_url = base;
         let err = c.complete(&[], &[]).err().unwrap();
-        assert!(err.contains("401") && err.contains("OPENROUTER_API_KEY") && !err.contains("sk-or-segredo"), "{err}");
+        assert!(err.to_string().contains("401") && err.to_string().contains("OPENROUTER_API_KEY") && !err.to_string().contains("sk-or-segredo"), "{err}");
     }
 
     #[test]

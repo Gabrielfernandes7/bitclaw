@@ -1,5 +1,6 @@
 //! A conta por trás da chave: `GET /auth/key` diz se a chave vale e quanto crédito resta.
 
+use crate::core::error::Error;
 use super::auth::ApiKey;
 use serde_json::Value;
 use std::time::Duration;
@@ -33,24 +34,24 @@ pub fn parse_account(v: &Value) -> Option<Account> {
 }
 
 // Confere a chave no OpenRouter. O erro nunca repete a chave.
-pub fn check_key(base_url: &str, key: &ApiKey) -> Result<Account, String> {
+pub fn check_key(base_url: &str, key: &ApiKey) -> Result<Account, Error> {
     let http = reqwest::blocking::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(20))
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| Error::Model(e.to_string()))?;
     let resp = http
         .get(format!("{base_url}/auth/key"))
         .header("Authorization", key.bearer())
         .send()
-        .map_err(|e| key.redact(&format!("não consegui falar com o OpenRouter ({base_url}): {e}")))?;
+        .map_err(|e| Error::Model(key.redact(&format!("não consegui falar com o OpenRouter ({base_url}): {e}"))))?;
     match resp.status().as_u16() {
         200 => {
-            let v: Value = resp.json().map_err(|e| format!("resposta ilegível do OpenRouter: {e}"))?;
-            parse_account(&v).ok_or_else(|| "resposta inesperada do OpenRouter em /auth/key".to_string())
+            let v: Value = resp.json().map_err(|e| Error::Model(format!("resposta ilegível do OpenRouter: {e}")))?;
+            parse_account(&v).ok_or_else(|| Error::Model("resposta inesperada do OpenRouter em /auth/key".to_string()))
         }
-        401 | 403 => Err("o OpenRouter recusou a chave (HTTP 401): ela está certa e ativa?".into()),
-        n => Err(format!("o OpenRouter respondeu HTTP {n} ao conferir a chave")),
+        401 | 403 => Err(Error::Auth("o OpenRouter recusou a chave (HTTP 401): ela está certa e ativa?".into())),
+        n => Err(Error::Model(format!("o OpenRouter respondeu HTTP {n} ao conferir a chave"))),
     }
 }
 

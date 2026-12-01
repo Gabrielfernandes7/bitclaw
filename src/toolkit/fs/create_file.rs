@@ -1,5 +1,6 @@
 //! `create_file`: cria um arquivo novo, com prévia e aprovação.
 
+use crate::core::error::Error;
 use crate::core::sandbox::resolve;
 use crate::core::tool::{Approver, Outcome, Tool, ToolContext, ToolSpec, str_arg, wrap};
 use serde_json::{json, Value};
@@ -39,13 +40,13 @@ impl Tool for CreateFile {
     }
 }
 
-fn create_file(root: &Path, args: &Value, approver: &dyn Approver) -> Result<Outcome, String> {
+fn create_file(root: &Path, args: &Value, approver: &dyn Approver) -> Result<Outcome, Error> {
     let rel = str_arg(args, "path")?;
     let content = str_arg(args, "content")?;
     let path = resolve(root, rel)?;
     // symlink_metadata também pega links quebrados, que `exists()` não enxerga.
     if path.symlink_metadata().is_ok() {
-        return Err(format!("{rel} já existe; use edit_file para alterar um arquivo existente"));
+        return Err(Error::Tool(format!("{rel} já existe; use edit_file para alterar um arquivo existente")));
     }
 
     let preview = Preview::new(format!("novo arquivo {rel}"), content.lines().map(|l| PreviewLine::Added(l.to_string())).collect());
@@ -54,9 +55,9 @@ fn create_file(root: &Path, args: &Value, approver: &dyn Approver) -> Result<Out
     }
 
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        fs::create_dir_all(parent).map_err(|e| Error::Tool(e.to_string()))?;
     }
-    fs::write(&path, content).map_err(|e| e.to_string())?;
+    fs::write(&path, content).map_err(|e| Error::Tool(e.to_string()))?;
     journal::record(root, "criado", rel, None, Some(content.as_bytes()));
     Ok(Outcome::Done(format!("arquivo criado: {rel}")))
 }

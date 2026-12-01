@@ -2,6 +2,7 @@
 //! É a API pública do core. Um agente novo monta uma `Session` e chama `submit`; não precisa
 //! conhecer o loop nem o adaptador de modelo.
 
+use crate::core::error::Error;
 use crate::core::agent::{self, ChatModel, Chunk, Limits, Progress, TurnHook, TurnReport, Verifier};
 use crate::core::config::{AgentConfig, MemoryConfig};
 use crate::core::context::{self, ContextManager, Usage};
@@ -156,13 +157,13 @@ impl<'a> SessionBuilder<'a> {
         self
     }
 
-    pub fn build(self) -> Result<Session, String> {
+    pub fn build(self) -> Result<Session, Error> {
         let cfg = self.cfg;
         cfg.validate()?;
-        let model = self.model.ok_or("sessão sem modelo: chame .model(...)")?;
-        let approver = self.approver.ok_or("sessão sem aprovador: chame .approver(...)")?;
-        let registry = self.tools.ok_or("sessão sem ferramentas: chame .tools(...)")?;
-        let root = self.root.canonicalize().map_err(|e| format!("diretório inválido: {e}"))?;
+        let model = self.model.ok_or(Error::Session("sessão sem modelo: chame .model(...)".into()))?;
+        let approver = self.approver.ok_or(Error::Session("sessão sem aprovador: chame .approver(...)".into()))?;
+        let registry = self.tools.ok_or(Error::Session("sessão sem ferramentas: chame .tools(...)".into()))?;
+        let root = self.root.canonicalize().map_err(|e| Error::Session(format!("diretório inválido: {e}")))?;
         let limits = Limits {
             max_steps: cfg.limits.max_steps,
             max_consecutive_failures: cfg.limits.max_consecutive_failures,
@@ -263,7 +264,7 @@ impl Session {
     //
     // Se o turno falhar (ex.: o provedor do modelo está fora), o histórico volta ao estado anterior.
     // Assim, a tarefa que falhou não fica pendente e não é reenviada junto com a próxima.
-    pub fn submit(&mut self, input: &str, progress: &dyn Progress) -> Result<TurnReport, String> {
+    pub fn submit(&mut self, input: &str, progress: &dyn Progress) -> Result<TurnReport, Error> {
         self.apply_skills();
         // Cópia do histórico: o `trim` pode remover mensagens antigas durante o turno,
         // então desfazer por índice não seria seguro.
@@ -304,7 +305,7 @@ impl Session {
         let events = recorder.events.into_inner();
         match &result {
             Ok(report) => self.memory.record_turn(&events, report.error.as_deref()),
-            Err(e) if events.is_empty() => self.memory.record_turn(&events, Some(e)),
+            Err(e) if events.is_empty() => self.memory.record_turn(&events, Some(&e.to_string())),
             // A conversa volta atrás, mas o disco não: a memória avisa o que já rodou.
             Err(e) => self.memory.record_turn(&events, Some(&format!("{e} (as ferramentas registradas aqui já rodaram; a conversa deste turno foi descartada)"))),
         }
@@ -329,7 +330,7 @@ impl Session {
     // resultados que saíram com turnos descartados e o motivo de o último turno ter parado. O histórico é
     // ajustado ao contexto antes, para a nota já contar o que este ajuste tira. Devolve o tamanho da nota
     // e o ajuste feito, se houve.
-    fn attach_memory_note(&mut self) -> Result<(usize, Option<context::Trim>), String> {
+    fn attach_memory_note(&mut self) -> Result<(usize, Option<context::Trim>), Error> {
         if !self.memory_cfg.note || self.memory.is_empty() {
             return Ok((0, None));
         }
@@ -353,7 +354,7 @@ impl Session {
     }
 
     // Troca a janela de contexto. O histórico não muda; só o orçamento a partir do próximo turno.
-    pub fn set_context_window(&mut self, num_ctx: usize) -> Result<(), String> {
+    pub fn set_context_window(&mut self, num_ctx: usize) -> Result<(), Error> {
         self.ctx.set_num_ctx(num_ctx)
     }
 
@@ -409,8 +410,8 @@ mod tests {
     struct Scripted(RefCell<VecDeque<Value>>);
 
     impl ChatModel for Scripted {
-        fn complete(&self, _m: &[Value], _t: &[ToolSpec]) -> Result<Reply, String> {
-            let message = self.0.borrow_mut().pop_front().ok_or("roteiro esgotado")?;
+        fn complete(&self, _m: &[Value], _t: &[ToolSpec]) -> Result<Reply, crate::core::error::Error> {
+            let message = self.0.borrow_mut().pop_front().ok_or(crate::core::error::Error::Model("roteiro esgotado".into()))?;
             Ok(Reply { message, prompt_tokens: None, output_tokens: None })
         }
     }
@@ -420,7 +421,7 @@ mod tests {
     }
 
     // Sessão de teste: ferramentas do toolkit pelos nomes da configuração, aprovação automática.
-    fn from_parts(cfg: &AgentConfig, model: Box<dyn ChatModel>, root: &Path) -> Result<Session, String> {
+    fn from_parts(cfg: &AgentConfig, model: Box<dyn ChatModel>, root: &Path) -> Result<Session, crate::core::error::Error> {
         let tools = crate::toolkit::registry_from_names(&cfg.tools)?;
         Session::builder(cfg).model(model).approver(Box::new(AutoApprover)).tools(tools).root(root).build()
     }
@@ -689,13 +690,13 @@ url = "http://unused"
     }
 
     impl ChatModel for Recording {
-        fn complete(&self, messages: &[Value], _t: &[ToolSpec]) -> Result<Reply, String> {
+        fn complete(&self, messages: &[Value], _t: &[ToolSpec]) -> Result<Reply, crate::core::error::Error> {
             let roles: Vec<String> = messages
                 .iter()
                 .map(|m| m.get("content").and_then(Value::as_str).unwrap_or("").to_string())
                 .collect();
             self.seen.borrow_mut().push(roles);
-            let message = self.replies.borrow_mut().pop_front().ok_or("roteiro esgotado")?;
+            let message = self.replies.borrow_mut().pop_front().ok_or(crate::core::error::Error::Model("roteiro esgotado".into()))?;
             Ok(Reply { message, prompt_tokens: None, output_tokens: None })
         }
     }
@@ -769,11 +770,11 @@ url = "http://unused"
     struct FailsOnce(RefCell<bool>);
 
     impl ChatModel for FailsOnce {
-        fn complete(&self, _m: &[Value], _t: &[ToolSpec]) -> Result<Reply, String> {
+        fn complete(&self, _m: &[Value], _t: &[ToolSpec]) -> Result<Reply, crate::core::error::Error> {
             let mut failed = self.0.borrow_mut();
             if !*failed {
                 *failed = true;
-                return Err("falha ao conectar no Ollama".into());
+                return Err(crate::core::error::Error::Model("falha ao conectar no Ollama".into()));
             }
             Ok(Reply { message: json!({"role": "assistant", "content": "ok"}), prompt_tokens: None, output_tokens: None })
         }
@@ -871,9 +872,9 @@ url = "http://unused"
     #[test]
     fn the_builder_names_what_is_missing() {
         let err = Session::builder(&config("")).build().err().unwrap();
-        assert!(err.contains("modelo"), "{err}");
+        assert!(err.to_string().contains("modelo"), "{err}");
         let err = Session::builder(&config("")).model(scripted(vec![])).approver(Box::new(AutoApprover)).build().err().unwrap();
-        assert!(err.contains("ferramentas"), "{err}");
+        assert!(err.to_string().contains("ferramentas"), "{err}");
     }
 
     struct Flag;

@@ -667,7 +667,7 @@ mod tests {
     struct StaticCatalog(Vec<ModelInfo>);
 
     impl ModelCatalog for StaticCatalog {
-        fn list(&self) -> Result<Vec<ModelInfo>, String> {
+        fn list(&self) -> Result<Vec<ModelInfo>, bitclaw::core::error::Error> {
             Ok(self.0.clone())
         }
     }

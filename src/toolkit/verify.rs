@@ -2,6 +2,7 @@
 //! ao modelo curto e cortado: um erro do compilador é o sinal mais barato e confiável que um modelo
 //! pequeno pode receber para se corrigir.
 
+use crate::core::error::Error;
 use super::process;
 use crate::core::agent::{Action, Verifier};
 use crate::core::tool::Outcome;
@@ -28,11 +29,11 @@ fn changed(actions: &[Action]) -> Vec<String> {
 }
 
 // Roda o comando com prazo, na pasta do projeto. `Err` = não rodou ou estourou; `Ok((sucesso, saída))` caso contrário.
-fn run(mut cmd: Command, dir: &Path) -> Result<(bool, String), String> {
+fn run(mut cmd: Command, dir: &Path) -> Result<(bool, String), Error> {
     cmd.current_dir(dir);
     let out = process::run(cmd, TIMEOUT, MAX_CAPTURE, |e| e.to_string())?;
     if out.timed_out {
-        return Err("tempo esgotado".into());
+        return Err(Error::Tool("tempo esgotado".into()));
     }
     let text = format!("{}{}", String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));
     Ok((out.status.success(), text))

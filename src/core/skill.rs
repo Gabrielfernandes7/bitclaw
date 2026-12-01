@@ -4,6 +4,7 @@
 //! de referência) chega ao modelo quando ele chama `load_skill`. Assim, um modelo pequeno só gasta
 //! contexto com a skill que de fato usa.
 
+use crate::core::error::Error;
 use crate::core::tool::{Outcome, Tool, ToolContext, ToolSpec, MAX_READ_BYTES};
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -111,11 +112,11 @@ struct Parsed {
 // Lê o frontmatter YAML das chaves de primeiro nível `name` e `description`, e separa o corpo.
 // Entende valores de uma linha, valores em várias linhas indentadas e blocos `>`/`>-` (dobrado) e
 // `|`/`|-` (literal). Chaves aninhadas (ex.: `metadata:`) são ignoradas.
-fn parse(text: &str) -> Result<Parsed, String> {
+fn parse(text: &str) -> Result<Parsed, Error> {
     // Linhas em branco antes do frontmatter são ignoradas.
     let mut lines = text.lines().skip_while(|l| l.trim().is_empty());
     if lines.next().map(str::trim_end) != Some("---") {
-        return Err("SKILL.md precisa começar com frontmatter '---'".into());
+        return Err(Error::Skill("SKILL.md precisa começar com frontmatter '---'".into()));
     }
     let mut front: Vec<&str> = Vec::new();
     let mut closed = false;
@@ -127,7 +128,7 @@ fn parse(text: &str) -> Result<Parsed, String> {
         front.push(line);
     }
     if !closed {
-        return Err("frontmatter do SKILL.md não fecha com '---'".into());
+        return Err(Error::Skill("frontmatter do SKILL.md não fecha com '---'".into()));
     }
     let body: Vec<&str> = lines.collect();
 
@@ -165,14 +166,14 @@ fn parse(text: &str) -> Result<Parsed, String> {
         }
     }
 
-    let name = name.filter(|n| !n.trim().is_empty()).ok_or("SKILL.md sem 'name'")?;
-    let description = description.filter(|d| !d.trim().is_empty()).ok_or("SKILL.md sem 'description'")?;
+    let name = name.filter(|n| !n.trim().is_empty()).ok_or(Error::Skill("SKILL.md sem 'name'".into()))?;
+    let description = description.filter(|d| !d.trim().is_empty()).ok_or(Error::Skill("SKILL.md sem 'description'".into()))?;
     Ok(Parsed { name, description, body: body.join("\n").trim().to_string() })
 }
 
 // Lista os arquivos de uma pasta, recursivamente, exceto o SKILL.md. Caminhos com "/".
-fn list_files(dir: &Path, rel: &str, out: &mut Vec<String>) -> Result<(), String> {
-    let mut entries: Vec<_> = fs::read_dir(dir).map_err(|e| e.to_string())?.filter_map(Result::ok).collect();
+fn list_files(dir: &Path, rel: &str, out: &mut Vec<String>) -> Result<(), Error> {
+    let mut entries: Vec<_> = fs::read_dir(dir).map_err(|e| Error::Skill(e.to_string()))?.filter_map(Result::ok).collect();
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -188,19 +189,19 @@ fn list_files(dir: &Path, rel: &str, out: &mut Vec<String>) -> Result<(), String
 
 // Carrega as skills de uma pasta: cada subpasta com um SKILL.md é uma skill.
 // Pasta inexistente significa "sem skills". Um SKILL.md inválido é erro, para não ser ignorado em silêncio.
-pub fn load(dir: &Path) -> Result<Vec<Skill>, String> {
+pub fn load(dir: &Path) -> Result<Vec<Skill>, Error> {
     load_with_ignored(dir).map(|(skills, _)| skills)
 }
 
 // Como `load`, e também devolve os nomes de entradas ignoradas (arquivos soltos ou pastas sem SKILL.md),
 // para avisar o usuário em vez de deixar a skill desaparecer em silêncio.
-pub fn load_with_ignored(dir: &Path) -> Result<(Vec<Skill>, Vec<String>), String> {
+pub fn load_with_ignored(dir: &Path) -> Result<(Vec<Skill>, Vec<String>), Error> {
     if !dir.is_dir() {
         return Ok((Vec::new(), Vec::new()));
     }
     let mut paths: Vec<PathBuf> = Vec::new();
     let mut ignored: Vec<String> = Vec::new();
-    for entry in fs::read_dir(dir).map_err(|e| format!("não consegui ler {}: {e}", dir.display()))?.filter_map(Result::ok) {
+    for entry in fs::read_dir(dir).map_err(|e| Error::Skill(format!("não consegui ler {}: {e}", dir.display())))?.filter_map(Result::ok) {
         let path = entry.path();
         if path.is_dir() && path.join("SKILL.md").is_file() {
             paths.push(path);
@@ -249,8 +250,8 @@ pub fn load_with_ignored(dir: &Path) -> Result<(Vec<Skill>, Vec<String>), String
 
 // Lê uma única skill: `dir` é a pasta dela, com o SKILL.md dentro. Usado para validar uma skill
 // antes de instalá-la.
-pub fn load_one(dir: &Path) -> Result<Skill, String> {
-    let text = fs::read_to_string(dir.join("SKILL.md")).map_err(|e| format!("não consegui ler SKILL.md: {e}"))?;
+pub fn load_one(dir: &Path) -> Result<Skill, Error> {
+    let text = fs::read_to_string(dir.join("SKILL.md")).map_err(|e| Error::Skill(format!("não consegui ler SKILL.md: {e}")))?;
     let parsed = parse(&text)?;
     let mut files = Vec::new();
     list_files(dir, "", &mut files)?;
@@ -258,7 +259,7 @@ pub fn load_one(dir: &Path) -> Result<Skill, String> {
 }
 
 // Carrega as skills de uma configuração. `dir` é relativo a `base` (normalmente o diretório de execução).
-pub fn load_configured(dir: Option<&str>, base: &Path) -> Result<Vec<Skill>, String> {
+pub fn load_configured(dir: Option<&str>, base: &Path) -> Result<Vec<Skill>, Error> {
     match dir {
         Some(d) => load(&base.join(d)),
         None => Ok(Vec::new()),
@@ -292,9 +293,9 @@ pub fn catalog(skills: &[Skill]) -> String {
 
 // Devolve uma parte do texto a partir de `offset` (em bytes), com até MAX_READ_BYTES.
 // Quebra em uma linha quando possível e avisa como continuar. Assim, uma skill grande é lida em partes.
-fn page(text: &str, offset: usize) -> Result<String, String> {
+fn page(text: &str, offset: usize) -> Result<String, Error> {
     if offset > text.len() {
-        return Err(format!("offset {offset} além do fim do texto ({} bytes)", text.len()));
+        return Err(Error::Skill(format!("offset {offset} além do fim do texto ({} bytes)", text.len())));
     }
     let mut start = offset;
     while !text.is_char_boundary(start) {
@@ -329,35 +330,35 @@ impl LoadSkill {
         Self { skills, disabled }
     }
 
-    fn find(&self, name: &str) -> Result<&Skill, String> {
+    fn find(&self, name: &str) -> Result<&Skill, Error> {
         if disabled_now(&self.disabled).contains(name) {
-            return Err(format!("skill desativada pelo usuário: {name}"));
+            return Err(Error::Skill(format!("skill desativada pelo usuário: {name}")));
         }
-        self.skills.iter().find(|s| s.name == name).ok_or_else(|| {
+        self.skills.iter().find(|s| s.name == name).ok_or_else(|| Error::Skill({
             let names: Vec<&str> = self.skills.iter().map(|s| s.name.as_str()).collect();
             format!("skill desconhecida: {name}. Disponíveis: {}", names.join(", "))
-        })
+        }))
     }
 
-    fn read_reference(skill: &Skill, file: &str, offset: usize) -> Result<String, String> {
+    fn read_reference(skill: &Skill, file: &str, offset: usize) -> Result<String, Error> {
         let rel = Path::new(file.trim());
         if rel.is_absolute() || rel.components().any(|c| matches!(c, Component::ParentDir | Component::RootDir)) {
-            return Err("caminho de arquivo inválido na skill".into());
+            return Err(Error::Skill("caminho de arquivo inválido na skill".into()));
         }
         // Skill embutida não tem pasta: o arquivo vem do binário.
         if skill.builtin {
             let text = bundled_file(&skill.name, file.trim())
-                .ok_or_else(|| format!("arquivo '{file}' não existe na skill {}; os dela são: {}", skill.name, skill.files.join(", ")))?;
+                .ok_or_else(|| Error::Skill(format!("arquivo '{file}' não existe na skill {}; os dela são: {}", skill.name, skill.files.join(", "))))?;
             return page(text, offset);
         }
         let path = skill.dir.join(rel);
         // Confere também links simbólicos: o arquivo final precisa continuar dentro da pasta da skill.
-        let real = path.canonicalize().map_err(|e| format!("arquivo '{file}': {e}"))?;
-        let base = skill.dir.canonicalize().map_err(|e| e.to_string())?;
+        let real = path.canonicalize().map_err(|e| Error::Skill(format!("arquivo '{file}': {e}")))?;
+        let base = skill.dir.canonicalize().map_err(|e| Error::Skill(e.to_string()))?;
         if !real.starts_with(&base) {
-            return Err("arquivo fora da pasta da skill".into());
+            return Err(Error::Skill("arquivo fora da pasta da skill".into()));
         }
-        let text = fs::read_to_string(&real).map_err(|e| format!("arquivo '{file}': {e}"))?;
+        let text = fs::read_to_string(&real).map_err(|e| Error::Skill(format!("arquivo '{file}': {e}")))?;
         page(&text, offset)
     }
 }
@@ -389,7 +390,7 @@ impl Tool for LoadSkill {
 
     fn run(&self, _ctx: &ToolContext, args: &Value) -> Outcome {
         let result = (|| {
-            let name = args.get("name").and_then(Value::as_str).ok_or("argumento 'name' ausente ou inválido")?;
+            let name = args.get("name").and_then(Value::as_str).ok_or(Error::Skill("argumento 'name' ausente ou inválido".into()))?;
             let skill = self.find(name.trim())?;
             let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
             match args.get("file").and_then(Value::as_str).map(str::trim).filter(|f| !f.is_empty()) {
@@ -408,7 +409,7 @@ impl Tool for LoadSkill {
         })();
         match result {
             Ok(text) => Outcome::Done(text),
-            Err(e) => Outcome::Error(e),
+            Err(e) => Outcome::Error(e.to_string()),
         }
     }
 }

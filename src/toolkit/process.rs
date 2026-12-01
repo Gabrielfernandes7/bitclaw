@@ -8,6 +8,7 @@
 //!   esperando alguém ler (a versão anterior só lia depois, e podia travar até o prazo);
 //! - cada fluxo guarda até `cap` bytes; o resto é lido e descartado.
 
+use crate::core::error::Error;
 use super::children;
 use std::io::{self, Read};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -30,14 +31,14 @@ pub struct Output {
 /// Roda `command` com prazo `limit`. `cap` limita o que cada fluxo guarda. `spawn_error` diz, em
 /// português, por que o processo não subiu. A `command` chega com argumentos, pasta e ambiente prontos;
 /// este módulo define só o grupo, o stdin (nulo) e os fluxos (canalizados).
-pub fn run(mut command: Command, limit: Duration, cap: usize, spawn_error: impl FnOnce(&io::Error) -> String) -> Result<Output, String> {
+pub fn run(mut command: Command, limit: Duration, cap: usize, spawn_error: impl FnOnce(&io::Error) -> String) -> Result<Output, Error> {
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
-    let mut child = command.spawn().map_err(|e| spawn_error(&e))?;
+    let mut child = command.spawn().map_err(|e| Error::Tool(spawn_error(&e)))?;
     let pid = child.id();
     children::register(pid);
     let stdout = reader(child.stdout.take(), cap);
@@ -53,15 +54,15 @@ pub fn run(mut command: Command, limit: Duration, cap: usize, spawn_error: impl 
 }
 
 // Espera até o prazo. Passou disso, encerra o grupo e o próprio filho, e devolve `timed_out = true`.
-fn wait_within(child: &mut Child, pid: u32, limit: Duration) -> Result<(ExitStatus, bool), String> {
+fn wait_within(child: &mut Child, pid: u32, limit: Duration) -> Result<(ExitStatus, bool), Error> {
     let started = Instant::now();
     loop {
-        match child.try_wait().map_err(|e| e.to_string())? {
+        match child.try_wait().map_err(|e| Error::Tool(e.to_string()))? {
             Some(status) => return Ok((status, false)),
             None if started.elapsed() >= limit => {
                 children::kill_group(pid);
                 let _ = child.kill();
-                return Ok((child.wait().map_err(|e| e.to_string())?, true));
+                return Ok((child.wait().map_err(|e| Error::Tool(e.to_string()))?, true));
             }
             None => std::thread::sleep(Duration::from_millis(20)),
         }
@@ -132,6 +133,6 @@ mod tests {
     #[test]
     fn a_missing_program_is_reported_with_the_caller_message() {
         let err = run(Command::new("programa-que-nao-existe-xyz"), Duration::from_secs(1), 64, |_| "não subiu".into()).err().unwrap();
-        assert_eq!(err, "não subiu");
+        assert_eq!(err.to_string(), "não subiu");
     }
 }

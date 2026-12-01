@@ -3,6 +3,7 @@
 //! começa com uma marca. `/undo` desfaz o último turno que alterou algo, mas só mexe em arquivo que ainda
 //! está como o turno deixou: se o usuário editou depois, o arquivo fica como está e a resposta diz isso.
 
+use crate::core::error::Error;
 use crate::core::sandbox::resolve;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -131,9 +132,9 @@ fn write_journal(path: &Path, lines: &[Value]) {
     let _ = write_journal_checked(path, lines);
 }
 
-fn write_journal_checked(path: &Path, lines: &[Value]) -> Result<(), String> {
+fn write_journal_checked(path: &Path, lines: &[Value]) -> Result<(), Error> {
     let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
-    fs::write(path, text).map_err(|e| e.to_string())
+    fs::write(path, text).map_err(|e| Error::Tool(e.to_string()))
 }
 
 #[cfg(test)]
