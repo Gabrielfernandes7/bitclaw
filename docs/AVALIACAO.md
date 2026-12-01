@@ -133,3 +133,12 @@ Nas seis execuções o modelo fez uma única chamada, `create_file`, e o conteú
 | tokens de entrada por execução (média) | 8306 | 8968 |
 
 A primeira rodada caiu em duas tarefas, `contar_rs` e `achar_nome_teste`. Nas falhas, o modelo chamou `find_files` com `pattern "."` em vez de `ext "rs"`, ou desistiu da busca cedo, e em nenhuma chamou `fetch`. Repetidas seis vezes, as duas tarefas não pioraram (10/12 contra 9/12), então a queda é variação de um modelo pequeno nessas tarefas, que já oscilavam entre 1/3 e 3/3 entre rodadas. O que a ferramenta custa de verdade é o prompt maior, cerca de 8% a mais em tokens de entrada. Uma regressão menor que a variação dessas tarefas não aparece com tão poucas repetições.
+
+**`find_files` com o reparo de extensão** (`*.rs` e `.rs` viram `ext`; padrão só de curingas devolve um erro que ensina `ext`), `contar_rs` e `achar_nome_teste` com 6 repetições cada:
+
+| Tarefa | Com `fetch` | Com o reparo |
+|---|---|---|
+| achar_nome_teste | 6/6 | 6/6 |
+| contar_rs | 4/6 | 5/6 |
+
+Resultado inconclusivo para o que o reparo ataca. Nas cinco execuções boas o modelo usou `ext`; a única falha foi outra (buscou `"status"` e respondeu 1 arquivo), e o padrão `"."`, que causou as falhas das rodadas anteriores, não apareceu. O reparo está coberto por testes, mas a medição com o modelo real não distingue 5/6 de 4/6.
