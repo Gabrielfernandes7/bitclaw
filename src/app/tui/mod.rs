@@ -14,7 +14,6 @@ mod commands;
 mod diff;
 mod history;
 mod mention;
-mod input;
 mod print;
 mod restart;
 pub mod welcome;
@@ -32,11 +31,11 @@ use self::commands::{ARG_COMMANDS, COMMANDS, Cmd, ModelAction, Setting, parse_co
 use self::history::History;
 pub use self::types::{ModelFactory, Settings};
 use self::types::{Next, Work};
-use self::state::{AppState, SkillJob};
+use self::state::{AppState, MascotRequest, SkillJob};
 use self::mention::Mention;
 use self::view::*;
 use self::worker::{Command, UiEvent, worker};
-use self::theme::{GRAY, YELLOW, bold, fg, palette};
+use self::theme::{GRAY, fg};
 use bitclaw::models::{ModelInfo, Reasoning};
 use bitclaw::context::Usage;
 use bitclaw::session::Session;
@@ -85,18 +84,6 @@ struct App {
     state: AppState,
 }
 
-impl std::ops::Deref for App {
-    type Target = AppState;
-    fn deref(&self) -> &AppState {
-        &self.state
-    }
-}
-
-impl std::ops::DerefMut for App {
-    fn deref_mut(&mut self) -> &mut AppState {
-        &mut self.state
-    }
-}
 
 // Roda a interface até o usuário sair. `make_session` roda na thread do agente.
 pub fn run<F>(settings: Settings, make_session: F, make_model: ModelFactory) -> Result<(), String>
@@ -156,7 +143,7 @@ where
     }
     ratatui::restore();
     if result.is_ok() {
-        match app.next {
+        match app.state.next {
             Next::Quit => {}
             Next::Restart => return Err(restart::exec_self(&[], restart::own_args())),
             Next::Welcome => return Err(restart::exec_self(&[("BITCLAW_WELCOME", "1")], restart::own_args())),
@@ -203,20 +190,20 @@ impl App {
     fn event_loop(&mut self) -> Result<(), String> {
         // A abertura é a primeira coisa da conversa. Com espaço para o mascote, ele anima ali mesmo.
         let width = self.terminal.size().map_err(|e| e.to_string())?.width;
-        let size = mascot_size(&self.settings);
-        self.greeting = mascot_rect(Rect::new(0, 0, width, size.1), size).is_some();
-        self.print_header().map_err(|e| e.to_string())?;
+        let size = mascot_size(&self.state.settings);
+        self.state.greeting = mascot_rect(Rect::new(0, 0, width, size.1), size).is_some();
+        self.state.print_header().map_err(|e| e.to_string())?;
         // Redesenha só quando algo mudou: evento, mudança de estado ou animação em curso. Parado, a tela fica.
         let mut dirty = true;
         let mut was_busy = false;
         loop {
-            self.animate_greeting().map_err(|e| e.to_string())?;
-            self.refresh_banner().map_err(|e| e.to_string())?;
-            self.poll_skill_job().map_err(|e| e.to_string())?;
-            if self.flash.as_ref().is_some_and(|(at, _)| at.elapsed() >= FLASH) {
-                self.flash = None;
+            self.state.animate_greeting().map_err(|e| e.to_string())?;
+            self.state.refresh_banner().map_err(|e| e.to_string())?;
+            self.state.poll_skill_job().map_err(|e| e.to_string())?;
+            if self.state.flash.as_ref().is_some_and(|(at, _)| at.elapsed() >= FLASH) {
+                self.state.flash = None;
             }
-            let busy = self.work.is_some() || self.flash.is_some() || self.play.is_some() || !matches!(self.skill_job, SkillJob::Idle);
+            let busy = self.state.work.is_some() || self.state.flash.is_some() || self.state.play.is_some() || !matches!(self.state.skill_job, SkillJob::Idle);
             if !(dirty || busy || was_busy) {
                 if self.wait_and_handle(IDLE_POLL, &mut dirty)? {
                     return Ok(());
@@ -226,12 +213,12 @@ impl App {
             dirty = false;
             was_busy = busy;
             let size = self.terminal.size().map_err(|e| e.to_string())?;
-            self.width = size.width;
-            self.transcript.layout(size.width);
-            let menu = self.menu_matches();
-            let mentions = self.mention_matches().map(|m| m.entries).unwrap_or_default();
+            self.state.width = size.width;
+            self.state.transcript.layout(size.width);
+            let menu = self.state.menu_matches();
+            let mentions = self.state.mention_matches().map(|m| m.entries).unwrap_or_default();
             // O que o modelo gera ao vivo fica embaixo, junto do editor, em até um terço da tela.
-            let live_rows = view::live_lines(self.work.as_ref(), size.width).len().min(usize::from(size.height / 3));
+            let live_rows = view::live_lines(self.state.work.as_ref(), size.width).len().min(usize::from(size.height / 3));
             let App { terminal, mascot_proto, state, .. } = self;
             let AppState { editor, work, usage, settings, menu_index, picker, model_picker, effort_panel, palette, status_panel, stats, transcript, flash, chat_area, .. } = state;
             let view = View {
@@ -254,8 +241,8 @@ impl App {
                 mascot_image: mascot_proto.as_ref(),
             };
             terminal.draw(|f| *chat_area = draw(f, &view)).map_err(|e| e.to_string())?;
-            let chat_rows = usize::from(self.chat_area.height);
-            self.transcript.clamp(chat_rows);
+            let chat_rows = usize::from(self.state.chat_area.height);
+            self.state.transcript.clamp(chat_rows);
             let wait = if busy { BUSY_POLL } else { IDLE_POLL };
             if self.wait_and_handle(wait, &mut dirty)? {
                 return Ok(());
@@ -271,6 +258,14 @@ impl App {
         }
         for command in std::mem::take(&mut self.state.outbox.commands) {
             let _ = self.commands.send(command);
+        }
+        // O quadro do mascote pedido pelo estado vira a imagem do protocolo gráfico (quando há um).
+        if let (Some(request), Some(g)) = (self.state.outbox.mascot.take(), &self.graphics) {
+            let img = match request {
+                MascotRequest::Frame(mascot) => brand::frame_image(mascot.mood, mascot.ms),
+                MascotRequest::Resting => brand::resting_image().clone(),
+            };
+            self.mascot_proto = g.new_protocol(img, ratatui::layout::Size::new(brand::WIDTH, view::MASCOT_ROWS)).ok();
         }
         // O download pedido pela interface começa aqui: a thread é da `App`, o estado só guarda o canal.
         let job = std::mem::replace(&mut self.state.skill_job, SkillJob::Idle);
@@ -293,80 +288,25 @@ impl App {
             *dirty = true;
             match event::read().map_err(|e| e.to_string())? {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
-                    if self.on_key(key).map_err(|e| e.to_string())? {
+                    if self.state.on_key(key).map_err(|e| e.to_string())? {
                         return Ok(true);
                     }
                 }
-                Event::Resize(width, _) => self.width = width,
-                Event::Mouse(mouse) => self.on_mouse(mouse),
-                Event::FocusGained => self.focused = Some(true),
-                Event::FocusLost => self.focused = Some(false),
-                Event::Paste(text) if self.work.as_ref().is_none_or(|w| w.approval.is_none()) => {
-                    self.editor.insert_str(text.replace("\r\n", "\n").replace('\r', "\n"));
+                Event::Resize(width, _) => self.state.width = width,
+                Event::Mouse(mouse) => self.state.on_mouse(mouse),
+                Event::FocusGained => self.state.focused = Some(true),
+                Event::FocusLost => self.state.focused = Some(false),
+                Event::Paste(text) if self.state.work.as_ref().is_none_or(|w| w.approval.is_none()) => {
+                    self.state.editor.insert_str(text.replace("\r\n", "\n").replace('\r', "\n"));
                 }
                 // Redimensionar não precisa de nada: o próximo desenho usa a nova largura e reflui a conversa.
                 _ => {}
             }
         }
-        if self.drain_events()? {
+        if self.state.drain_events()? {
             *dirty = true;
         }
         Ok(false)
-    }
-
-    // Enquanto o mascote faz o número de abertura, a primeira linha da conversa acompanha o quadro.
-    fn animate_greeting(&mut self) -> io::Result<()> {
-        if !self.greeting {
-            return Ok(());
-        }
-        if self.play.is_none_or(|(at, _)| at.elapsed().as_millis() >= brand::TRICK_MS) {
-            return self.finish_greeting();
-        }
-        let width = self.terminal.size()?.width;
-        let mascot = mascot_for(self.play);
-        if let Some(g) = &self.graphics {
-            let img = brand::frame_image(mascot.mood, mascot.ms);
-            self.mascot_proto = g.new_protocol(img, ratatui::layout::Size::new(brand::WIDTH, view::MASCOT_ROWS)).ok();
-        }
-        let (banner, _) = view::banner_lines(&self.settings, &self.stats, mascot, width);
-        self.transcript.replace_head(banner.into_iter().map(|l| print::clip_line(l, usize::from(width))).collect());
-        Ok(())
-    }
-
-    // O cabeçalho acompanha o que muda na sessão (modelo, esforço, janela, tokens). Só reescreve se o
-    // texto mudou. Durante a saudação, quem o redesenha é `animate_greeting`.
-    fn refresh_banner(&mut self) -> io::Result<()> {
-        if self.greeting {
-            return Ok(());
-        }
-        let width = self.terminal.size()?.width;
-        let (banner, _) = view::banner_lines(&self.settings, &self.stats, mascot_for(None), width);
-        self.transcript.replace_head(banner.into_iter().map(|l| print::clip_line(l, usize::from(width))).collect());
-        Ok(())
-    }
-
-    // A saudação acabou (sozinha ou com uma tecla): o mascote para no primeiro quadro.
-    pub(super) fn finish_greeting(&mut self) -> io::Result<()> {
-        if !self.greeting {
-            return Ok(());
-        }
-        self.greeting = false;
-        self.play = None;
-        if let Some(g) = &self.graphics {
-            self.mascot_proto = g.new_protocol(brand::resting_image().clone(), ratatui::layout::Size::new(brand::WIDTH, view::MASCOT_ROWS)).ok();
-        }
-        let width = self.terminal.size()?.width;
-        let (banner, _) = view::banner_lines(&self.settings, &self.stats, mascot_for(None), width);
-        self.transcript.replace_head(banner.into_iter().map(|l| print::clip_line(l, usize::from(width))).collect());
-        Ok(())
-    }
-
-    // `/clear`: apaga a conversa e recomeça com o cabeçalho, como no Claude Code.
-    fn clear_screen(&mut self) -> io::Result<()> {
-        self.finish_greeting()?;
-        self.transcript.clear();
-        self.print_header()?;
-        self.print(vec![note("contexto limpo; o prompt do sistema foi mantido."), Line::default()])
     }
 
 }
