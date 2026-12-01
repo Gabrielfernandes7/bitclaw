@@ -319,66 +319,6 @@ impl App {
         Ok(false)
     }
 
-    // Roda da mouse rola a conversa; arrastar nela seleciona e, ao soltar, copia.
-    fn on_mouse(&mut self, ev: MouseEvent) {
-        let chat = self.chat_area;
-        let height = usize::from(chat.height);
-        match ev.kind {
-            MouseEventKind::ScrollUp => self.transcript.scroll(3, height),
-            MouseEventKind::ScrollDown => self.transcript.scroll(-3, height),
-            MouseEventKind::Down(MouseButton::Left) => {
-                let inside = ev.row >= chat.y && ev.row < chat.y + chat.height && ev.column >= chat.x;
-                self.transcript.selection = None;
-                // Clique no cabeçalho de um bloco de passos abre ou fecha os comandos.
-                let row = self.point_at(ev.column, ev.row).row;
-                if inside && self.transcript.toggle_at_row(row) {
-                    self.dragging = false;
-                    return;
-                }
-                self.dragging = inside;
-                if inside {
-                    let p = self.point_at(ev.column, ev.row);
-                    self.transcript.selection = Some(Selection { anchor: p, head: p });
-                }
-            }
-            MouseEventKind::Drag(MouseButton::Left) if self.dragging => {
-                // Arrastar além da borda rola a conversa, para selecionar mais do que cabe na tela.
-                if ev.row < chat.y {
-                    self.transcript.scroll(1, height);
-                } else if ev.row >= chat.y + chat.height {
-                    self.transcript.scroll(-1, height);
-                }
-                let row = ev.row.clamp(chat.y, (chat.y + chat.height).saturating_sub(1));
-                let p = self.point_at(ev.column, row);
-                if let Some(sel) = &mut self.transcript.selection {
-                    sel.head = p;
-                }
-            }
-            MouseEventKind::Up(MouseButton::Left) if self.dragging => {
-                self.dragging = false;
-                self.copy_selection();
-            }
-            _ => {}
-        }
-    }
-
-    // A posição na conversa sob a célula (`col`, `row`) da tela.
-    fn point_at(&self, col: u16, row: u16) -> Point {
-        let first = self.transcript.first_visible(usize::from(self.chat_area.height));
-        Point { row: first + usize::from(row.saturating_sub(self.chat_area.y)), col: usize::from(col.saturating_sub(self.chat_area.x)) }
-    }
-
-    // Copia o que está selecionado e avisa no rodapé. Um clique sem arrastar só limpa a seleção.
-    pub(super) fn copy_selection(&mut self) {
-        match self.transcript.selected_text() {
-            Some(text) => {
-                let how = clipboard::copy(&text);
-                self.flash = Some((Instant::now(), format!("{how} · {} caracteres", text.chars().count())));
-            }
-            None => self.transcript.selection = None,
-        }
-    }
-
     // Enquanto o mascote faz o número de abertura, a primeira linha da conversa acompanha o quadro.
     fn animate_greeting(&mut self) -> io::Result<()> {
         if !self.greeting {
@@ -433,32 +373,6 @@ impl App {
         let (banner, _) = view::banner_lines(&self.settings, &self.stats, mascot_for(None), width);
         self.transcript.replace_head(banner.into_iter().map(|l| print::clip_line(l, usize::from(width))).collect());
         Ok(())
-    }
-
-    // Comandos que combinam com o que está sendo digitado. Só aparecem com o editor ocioso e
-    // uma única palavra começando por `/`.
-    fn menu_matches(&self) -> Vec<&'static Cmd> {
-        let lines = self.editor.lines();
-        match lines {
-            // Comando recuperado do histórico: sem menu, para ↑ e ↓ seguirem no histórico.
-            [line] if self.work.is_none() && !self.history.browsing() && line.starts_with('/') && !line.contains(char::is_whitespace) => {
-                commands::visible().filter(|c| c.starts_with(line)).collect()
-            }
-            _ => Vec::new(),
-        }
-    }
-
-    // Aviso fora da janela: só com `/notify` ligado e o terminal sem foco. Não move o cursor nem desenha
-    // nada, então pode sair no meio da tela da ratatui.
-    fn alert(&self, text: &str) {
-        if !self.notify || self.focused == Some(true) {
-            return;
-        }
-        use std::io::Write;
-        let program = std::env::var("TERM_PROGRAM").ok();
-        let mut out = io::stdout();
-        let _ = out.write_all(alert_sequence(program.as_deref(), text).as_bytes());
-        let _ = out.flush();
     }
 
     // `/clear`: apaga a conversa e recomeça com o cabeçalho, como no Claude Code.

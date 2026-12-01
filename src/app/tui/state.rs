@@ -2,6 +2,7 @@
 //! `App` (em mod.rs) guarda isto e acrescenta o que é de execução (terminal, canais, threads).
 
 use super::*;
+use ratatui_textarea::CursorMove;
 
 pub(super) struct AppState {
     pub(super) editor: TextArea<'static>,
@@ -46,4 +47,345 @@ pub(super) struct AppState {
     // terminal ainda não disse (ou não informa foco), e o aviso sai, já que foi pedido.
     pub(super) notify: bool,
     pub(super) focused: Option<bool>,
+}
+
+impl AppState {
+    // Troca a menção pela sugestão escolhida e deixa o cursor depois dela.
+    pub(super) fn accept_mention(&mut self, m: &Mention, chosen: usize) {
+        let ratatui_textarea::DataCursor(row, col) = self.editor.cursor();
+        let mut lines: Vec<String> = self.editor.lines().to_vec();
+        let (line, new_col) = mention::apply(&lines[row], m.start, col, &m.entries[chosen]);
+        lines[row] = line;
+        self.editor = new_editor();
+        self.editor.insert_str(lines.join("\n"));
+        self.editor.move_cursor(CursorMove::Jump(row as u16, new_col as u16));
+        self.menu_index = 0;
+    }
+
+    // `/clear`: apaga a tela e o scrollback e recomeça com o cabeçalho, como no Claude Code.
+    pub(super) fn active_model(&self) -> ModelInfo {
+        locked(&self.settings.model).clone()
+    }
+
+    // Aviso fora da janela: só com `/notify` ligado e o terminal sem foco. Não move o cursor nem desenha
+    // nada, então pode sair no meio da tela da ratatui.
+    pub(super) fn alert(&self, text: &str) {
+        if !self.notify || self.focused == Some(true) {
+            return;
+        }
+        use std::io::Write;
+        let program = std::env::var("TERM_PROGRAM").ok();
+        let mut out = io::stdout();
+        let _ = out.write_all(alert_sequence(program.as_deref(), text).as_bytes());
+        let _ = out.flush();
+    }
+
+    // Copia o que está selecionado e avisa no rodapé. Um clique sem arrastar só limpa a seleção.
+    pub(super) fn copy_selection(&mut self) {
+        match self.transcript.selected_text() {
+            Some(text) => {
+                let how = clipboard::copy(&text);
+                self.flash = Some((Instant::now(), format!("{how} · {} caracteres", text.chars().count())));
+            }
+            None => self.transcript.selection = None,
+        }
+    }
+
+    // `/effort`: sem argumento abre o painel deslizante com os níveis deste modelo; com um, valida e aplica.
+    pub(super) fn effort_command(&mut self, arg: &str) -> io::Result<()> {
+        let model = self.active_model();
+        if arg.is_empty() {
+            let current = *locked(&self.settings.effort);
+            self.effort_panel = Some(EffortPanel::new(model.capabilities.supported_efforts(), current));
+            return Ok(());
+        }
+        let text = match model.capabilities.parse_for(arg) {
+            Ok(effort) => {
+                *locked(&self.settings.effort) = effort;
+                format!("esforço: {}", effort.as_str())
+            }
+            Err(msg) => msg,
+        };
+        self.print(vec![note(&text), Line::default()])
+    }
+
+    // Teclas do painel de esforço. ←/→ mudam o nível, Enter aplica (pelo mesmo caminho do `/effort <nível>`) e Esc fecha.
+    pub(super) fn effort_panel_key(&mut self, key: KeyEvent) -> io::Result<bool> {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let Some(p) = self.effort_panel.as_mut() else { return Ok(false) };
+        let chosen = p.chosen();
+        match key.code {
+            KeyCode::Esc => self.effort_panel = None,
+            KeyCode::Char('c') if ctrl => self.effort_panel = None,
+            KeyCode::Left => p.step(false),
+            KeyCode::Right => p.step(true),
+            KeyCode::Enter => {
+                self.effort_panel = None;
+                if let Some(effort) = chosen {
+                    self.effort_command(effort.as_str())?;
+                }
+            }
+            _ => {}
+        }
+        Ok(false)
+    }
+
+    // `ctrl+n`/`ctrl+p`: rola a conversa até o próximo ou o anterior bloco de alteração e diz no rodapé
+    // qual é. Vale com uma decisão pendente, para rever a prévia antes de responder.
+    pub(super) fn jump_to_change(&mut self, forward: bool) {
+        let height = usize::from(self.chat_area.height);
+        let text = match self.transcript.jump(forward, height) {
+            Some((at, total)) => format!("alteração {at} de {total}"),
+            None if !self.transcript.has_changes() => "nenhuma alteração na conversa".to_string(),
+            None if forward => "nenhuma alteração adiante".to_string(),
+            None => "nenhuma alteração antes desta".to_string(),
+        };
+        self.flash = Some((Instant::now(), text));
+    }
+
+    // Sai da interface para `next`; o `run` faz a ação depois. Não sai com uma tarefa em andamento.
+    pub(super) fn leave_for(&mut self, next: Next) -> io::Result<bool> {
+        if self.work.is_some() {
+            self.print(vec![note("espere a tarefa terminar para sair."), Line::default()])?;
+            return Ok(false);
+        }
+        self.next = next;
+        Ok(true)
+    }
+
+    // A menção `@` sob o cursor e as sugestões para ela. `None` se não há menção, se `Esc` a fechou
+    // ou se o agente está trabalhando.
+    pub(super) fn mention_matches(&self) -> Option<Mention> {
+        if self.work.is_some() || self.mention_off {
+            return None;
+        }
+        let ratatui_textarea::DataCursor(row, col) = self.editor.cursor();
+        let (start, token) = mention::token_at(self.editor.lines().get(row)?, col)?;
+        let entries = mention::suggest(&self.settings.root, &token);
+        (!entries.is_empty()).then_some(Mention { start, entries })
+    }
+
+    // Comandos que combinam com o que está sendo digitado. Só aparecem com o editor ocioso e
+    // uma única palavra começando por `/`.
+    pub(super) fn menu_matches(&self) -> Vec<&'static Cmd> {
+        let lines = self.editor.lines();
+        match lines {
+            // Comando recuperado do histórico: sem menu, para ↑ e ↓ seguirem no histórico.
+            [line] if self.work.is_none() && !self.history.browsing() && line.starts_with('/') && !line.contains(char::is_whitespace) => {
+                commands::visible().filter(|c| c.starts_with(line)).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    // `/model show [nome]`: ficha do modelo pedido, ou do ativo se não vier nome.
+    pub(super) fn model_show(&mut self, name: Option<&str>) -> io::Result<()> {
+        let active = self.active_model();
+        let model = match name {
+            None => active.clone(),
+            Some(n) => match self.settings.catalog.find(n) {
+                Ok(Some(m)) => m,
+                Ok(None) => return self.print(vec![note(&format!("modelo não instalado: {n}. Veja /model.")), Line::default()]),
+                Err(e) => return self.print(vec![note(&format!("não consegui consultar os modelos: {e}")), Line::default()]),
+            },
+        };
+        let mut lines = model_card(&model, model.id == active.id);
+        lines.push(Line::default());
+        self.print(lines)
+    }
+
+    // `/notify [on|off]`: liga, desliga ou alterna os avisos fora da janela, só nesta sessão.
+    // `BITCLAW_NOTIFY=1` os deixa ligados desde a abertura.
+    pub(super) fn notify_command(&mut self, arg: &str) -> io::Result<()> {
+        self.notify = match arg {
+            "" => !self.notify,
+            "on" | "ligar" | "sim" => true,
+            "off" | "desligar" | "não" | "nao" => false,
+            _ => return self.print(vec![note("uso: /notify [on|off]"), Line::default()]),
+        };
+        let text = if self.notify {
+            "avisos ligados: com a janela fora de foco, aprovação pendente e fim de tarefa avisam pelo terminal \
+             (notificação no iTerm2, WezTerm, Ghostty e kitty; sino no Terminal.app). BITCLAW_NOTIFY=1 liga desde a abertura."
+        } else {
+            "avisos desligados."
+        };
+        self.print(vec![note(text), Line::default()])
+    }
+
+    // Roda da mouse rola a conversa; arrastar nela seleciona e, ao soltar, copia.
+    pub(super) fn on_mouse(&mut self, ev: MouseEvent) {
+        let chat = self.chat_area;
+        let height = usize::from(chat.height);
+        match ev.kind {
+            MouseEventKind::ScrollUp => self.transcript.scroll(3, height),
+            MouseEventKind::ScrollDown => self.transcript.scroll(-3, height),
+            MouseEventKind::Down(MouseButton::Left) => {
+                let inside = ev.row >= chat.y && ev.row < chat.y + chat.height && ev.column >= chat.x;
+                self.transcript.selection = None;
+                // Clique no cabeçalho de um bloco de passos abre ou fecha os comandos.
+                let row = self.point_at(ev.column, ev.row).row;
+                if inside && self.transcript.toggle_at_row(row) {
+                    self.dragging = false;
+                    return;
+                }
+                self.dragging = inside;
+                if inside {
+                    let p = self.point_at(ev.column, ev.row);
+                    self.transcript.selection = Some(Selection { anchor: p, head: p });
+                }
+            }
+            MouseEventKind::Drag(MouseButton::Left) if self.dragging => {
+                // Arrastar além da borda rola a conversa, para selecionar mais do que cabe na tela.
+                if ev.row < chat.y {
+                    self.transcript.scroll(1, height);
+                } else if ev.row >= chat.y + chat.height {
+                    self.transcript.scroll(-1, height);
+                }
+                let row = ev.row.clamp(chat.y, (chat.y + chat.height).saturating_sub(1));
+                let p = self.point_at(ev.column, row);
+                if let Some(sel) = &mut self.transcript.selection {
+                    sel.head = p;
+                }
+            }
+            MouseEventKind::Up(MouseButton::Left) if self.dragging => {
+                self.dragging = false;
+                self.copy_selection();
+            }
+            _ => {}
+        }
+    }
+
+    // Teclas do painel de skills. Devolve `true` para sair (o painel nunca sai do programa).
+    pub(super) fn picker_key(&mut self, key: KeyEvent) -> io::Result<bool> {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let Some(p) = self.picker.as_ref() else { return Ok(false) };
+        let rows = picker_rows(&self.settings.skills, p);
+        let selected = rows.get(p.index).map(|&i| self.settings.skills[i].name.clone());
+        let last = rows.len().saturating_sub(1);
+        let Some(p) = self.picker.as_mut() else { return Ok(false) };
+        match key.code {
+            KeyCode::Esc | KeyCode::Enter => self.picker = None,
+            KeyCode::Char('c') if ctrl => self.picker = None,
+            KeyCode::Up => p.index = p.index.saturating_sub(1),
+            KeyCode::Down => p.index = (p.index + 1).min(last),
+            KeyCode::Tab => {
+                p.by_name = !p.by_name;
+                p.index = 0;
+            }
+            KeyCode::Backspace => {
+                p.query.pop();
+                p.index = 0;
+            }
+            KeyCode::Char(' ') => {
+                if let Some(name) = selected {
+                    let mut off = self.settings.skills_off.lock().unwrap_or_else(|e| e.into_inner());
+                    if !off.remove(&name) {
+                        off.insert(name);
+                    }
+                }
+            }
+            KeyCode::Char(c) if !ctrl => {
+                p.query.push(c);
+                p.index = 0;
+            }
+            _ => {}
+        }
+        Ok(false)
+    }
+
+    // A posição na conversa sob a célula (`col`, `row`) da tela.
+    pub(super) fn point_at(&self, col: u16, row: u16) -> Point {
+        let first = self.transcript.first_visible(usize::from(self.chat_area.height));
+        Point { row: first + usize::from(row.saturating_sub(self.chat_area.y)), col: usize::from(col.saturating_sub(self.chat_area.x)) }
+    }
+
+    // Acrescenta linhas à conversa. Elas são quebradas na largura da janela na hora de desenhar, então
+    // redimensionar reflui o texto em vez de cortá-lo.
+    pub(super) fn print(&mut self, lines: Vec<Line<'static>>) -> io::Result<()> {
+        self.transcript.push(lines);
+        Ok(())
+    }
+
+    // `/restart-dev`: recompila e, se deu certo, sai para o `run` reabrir o binário novo. Se a compilação
+    // falhar, mostra o fim da saída do compilador e continua na sessão atual. Devolve `true` para sair.
+    pub(super) fn restart_dev_command(&mut self) -> io::Result<bool> {
+        if self.work.is_some() {
+            self.print(vec![note("espere a tarefa terminar para reiniciar."), Line::default()])?;
+            return Ok(false);
+        }
+        self.print(vec![note("recompilando…")])?;
+        match super::restart::build() {
+            Ok(()) => {
+                self.next = Next::Restart;
+                Ok(true)
+            }
+            Err(msg) => {
+                let mut lines: Vec<Line<'static>> = vec![Line::from(Span::styled("  a compilação falhou; continuo na versão atual:", fg(RED)))];
+                lines.extend(msg.lines().map(|l| note(l)));
+                lines.push(Line::default());
+                self.print(lines)?;
+                Ok(false)
+            }
+        }
+    }
+
+    // PageUp/PageDown rolam meia tela; Shift+↑/↓, uma linha; Ctrl+Home e Ctrl+End vão ao começo e ao fim;
+    // Ctrl+N e Ctrl+P pulam entre as alterações.
+    // Devolve `true` se a tecla era de rolagem.
+    pub(super) fn scroll_key(&mut self, key: KeyEvent) -> bool {
+        let height = usize::from(self.chat_area.height);
+        let page = (height / 2).max(1) as isize;
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+        match key.code {
+            KeyCode::PageUp => self.transcript.scroll(page, height),
+            KeyCode::PageDown => self.transcript.scroll(-page, height),
+            KeyCode::Up if shift => self.transcript.scroll(1, height),
+            KeyCode::Down if shift => self.transcript.scroll(-1, height),
+            KeyCode::Home if ctrl => self.transcript.scroll(isize::MAX / 2, height),
+            KeyCode::End if ctrl => self.transcript.to_end(),
+            KeyCode::Char('o') if ctrl => {
+                self.transcript.toggle_last();
+            }
+            KeyCode::Char(c @ ('n' | 'p')) if ctrl => self.jump_to_change(c == 'n'),
+            _ => return false,
+        }
+        true
+    }
+
+    // Teclas do painel `/status`: ←/→ trocam de aba, Esc, Enter ou Ctrl+C fecham.
+    pub(super) fn status_panel_key(&mut self, key: KeyEvent) -> io::Result<bool> {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let Some(panel) = self.status_panel.as_mut() else { return Ok(false) };
+        match key.code {
+            KeyCode::Esc | KeyCode::Enter => self.status_panel = None,
+            KeyCode::Char('c') if ctrl => self.status_panel = None,
+            KeyCode::Right | KeyCode::Tab => panel.step(false),
+            KeyCode::Left | KeyCode::BackTab => panel.step(true),
+            _ => {}
+        }
+        Ok(false)
+    }
+
+    // `/temp`: sem argumento mostra a temperatura e o que ela muda; com um valor (ou `reset`), troca.
+    pub(super) fn temperature_command(&mut self, arg: &str) -> io::Result<()> {
+        let default = self.settings.default_options.temperature;
+        let current = locked(&self.settings.options).temperature;
+        let target = match parse_temperature(arg) {
+            Err(e) => return self.print(vec![note(&e), Line::default()]),
+            Ok(Setting::Show) => {
+                let mut lines = vec![
+                    note(&format!("temperatura {current} · padrão {default}")),
+                    note("troque com /temp <0 a 2> e volte ao padrão com /temp reset."),
+                ];
+                lines.extend(brand::TEMPERATURE_NOTES.iter().map(|t| note(&format!("• {t}"))));
+                lines.push(Line::default());
+                return self.print(lines);
+            }
+            Ok(Setting::Reset) => default,
+            Ok(Setting::Set(t)) => t,
+        };
+        locked(&self.settings.options).temperature = target;
+        self.print(vec![note(&format!("temperatura {target} · {}", temperature_effect(target))), Line::default()])
+    }
 }

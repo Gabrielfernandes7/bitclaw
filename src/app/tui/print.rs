@@ -138,13 +138,6 @@ impl App {
         Ok(self.terminal.size()?.width as usize)
     }
 
-    // Acrescenta linhas à conversa. Elas são quebradas na largura da janela na hora de desenhar, então
-    // redimensionar reflui o texto em vez de cortá-lo.
-    pub(super) fn print(&mut self, lines: Vec<Line<'static>>) -> io::Result<()> {
-        self.transcript.push(lines);
-        Ok(())
-    }
-
     // A abertura, no topo da conversa: o mascote com o nome, o projeto e o modelo ao lado, e depois o
     // que não cabe ali (skills, pastas ignoradas) e os avisos de partida.
     pub(super) fn print_header(&mut self) -> io::Result<()> {
