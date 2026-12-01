@@ -2,8 +2,6 @@
 
 use image::DynamicImage;
 use ratatui::layout::Size;
-use ratatui::style::{Color, Style};
-use ratatui::text::{Line, Span};
 use ratatui_image::picker::{Picker, ProtocolType};
 use ratatui_image::protocol::Protocol;
 use ratatui_image::Resize;
@@ -271,71 +269,6 @@ fn frame_map(mood: Mood, ms: u128) -> Vec<Vec<char>> {
     m
 }
 
-// Terminal.app: cada pixel é um bloco de fundo `#FFCC00`, com a largura que `CellStyle` define.
-// Sem meios-blocos, a fonte não deixa frestas entre as linhas. Altura: `CELL_ROWS` linhas.
-pub const CELL_ROWS: u16 = 6;
-const CELL_YELLOW: Color = Color::Rgb(255, 204, 0);
-
-// TEMPORÁRIO, para comparar tamanhos no Terminal.app. Escolha por `BITCLAW_MASCOTE`:
-// `half` (padrão, 10×3), `1x6` (1 coluna por pixel, 10×6), `2x6` (2), `1.5x6` (alternando 1 e 2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CellStyle {
-    Wide,
-    Narrow,
-    Mixed,
-    Half,
-}
-
-impl CellStyle {
-    pub fn current() -> Self {
-        static STYLE: OnceLock<CellStyle> = OnceLock::new();
-        // Padrão `half`: 10 colunas por 3 linhas, a altura das três linhas de texto do cabeçalho. O `1x6`
-        // (10 por 6) ficava alto demais ao lado do texto.
-        *STYLE.get_or_init(|| match std::env::var("BITCLAW_MASCOTE").as_deref() {
-            Ok("2x6") => CellStyle::Wide,
-            Ok("1.5x6") => CellStyle::Mixed,
-            Ok("1x6") => CellStyle::Narrow,
-            _ => CellStyle::Half,
-        })
-    }
-
-    pub fn uses_cells(self) -> bool {
-        self != CellStyle::Half
-    }
-
-    // Colunas de terminal de cada uma das 10 colunas da grade.
-    fn columns(self) -> [usize; 10] {
-        match self {
-            CellStyle::Wide => [2; 10],
-            CellStyle::Narrow | CellStyle::Half => [1; 10],
-            CellStyle::Mixed => [1, 2, 1, 2, 1, 2, 1, 2, 1, 2],
-        }
-    }
-}
-
-// Largura do mascote em blocos de fundo, em colunas do terminal.
-pub fn cell_width() -> u16 {
-    CellStyle::current().columns().iter().sum::<usize>() as u16
-}
-
-pub fn frame_cells(mood: Mood, ms: u128) -> Vec<Line<'static>> {
-    let widths = CellStyle::current().columns();
-    frame_map(mood, ms)
-        .iter()
-        .map(|row| {
-            let spans: Vec<Span<'static>> = row
-                .iter()
-                .enumerate()
-                .map(|(c, cell)| {
-                    let on = matches!(cell, 'Y' | 'T' | 'S');
-                    Span::styled(" ".repeat(widths[c]), Style::default().bg(if on { CELL_YELLOW } else { Color::Reset }))
-                })
-                .collect();
-            Line::from(spans)
-        })
-        .collect()
-}
-
 // Converte uma matriz 10×6 em SVG com retângulos de cor `#FFCC00` na mesma geometria do SVG original.
 pub fn map_to_svg(map: &[Vec<char>]) -> String {
     let mut svg = format!(
@@ -417,7 +350,7 @@ impl Graphics {
     /// 4. Qualquer outro terminal: `None`, e o mascote sai em caracteres.
     pub fn detect() -> Option<Self> {
         if let Ok(prog) = std::env::var("TERM_PROGRAM") {
-            // Terminal.app: sem imagem e sem meios-blocos (ver `cells_supported`). Desenha com blocos de fundo.
+            // Terminal.app: sem protocolo de imagem; o mascote sai em caracteres.
             if prog == "Apple_Terminal" {
                 return None;
             }
@@ -473,11 +406,6 @@ impl Graphics {
 
     pub fn is_supported() -> bool {
         Self::detect().is_some()
-    }
-
-    /// Terminal.app: o mascote é desenhado com blocos de fundo colorido, em `CELL_WIDTH` × `CELL_ROWS`.
-    pub fn cells_supported() -> bool {
-        std::env::var("TERM_PROGRAM").is_ok_and(|p| p == "Apple_Terminal")
     }
 
     #[cfg(test)]
@@ -706,25 +634,4 @@ mod tests {
         assert!(proto.is_ok());
     }
 
-    #[test]
-    fn graphics_detection_uses_coloured_halfblocks_on_vscode_and_cells_on_apple_terminal() {
-        // Terminal.app não tem protocolo de imagem nem meios-blocos sem frestas: sem Graphics, mascote em células.
-        unsafe {
-            std::env::set_var("TERM_PROGRAM", "Apple_Terminal");
-        }
-        assert!(Graphics::detect().is_none(), "Apple_Terminal não usa Graphics");
-        assert!(Graphics::cells_supported());
-        // VS Code: meios-blocos coloridos.
-        // VS Code herda ITERM_SESSION_ID de quem o abriu, mas o TERM_PROGRAM vence: meios-blocos.
-        unsafe {
-            std::env::set_var("TERM_PROGRAM", "vscode");
-            std::env::set_var("ITERM_SESSION_ID", "w0t0p0");
-        }
-        let vscode = Graphics::detect().expect("vscode usa meios-blocos coloridos");
-        assert_eq!(vscode.protocol_type(), ProtocolType::Halfblocks);
-        unsafe {
-            std::env::remove_var("ITERM_SESSION_ID");
-            std::env::remove_var("TERM_PROGRAM");
-        }
-    }
 }

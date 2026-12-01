@@ -30,7 +30,6 @@ use ratatui::backend::TestBackend;
             plan: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             color: false,
             graphics: false,
-            cells: false,
             mouse: true,
             root: std::env::temp_dir(),
         }
@@ -659,32 +658,6 @@ use ratatui::backend::TestBackend;
         }
         let full = lines[TOP_GAP as usize].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
         assert!(full.contains("BitClaw"));
-    }
-
-    #[test]
-    fn terminal_app_mascot_is_a_block_grid_with_yellow_backgrounds() {
-        let mut settings = settings(false);
-        settings.cells = true;
-        settings.info = vec!["Projeto (p) /p".into()];
-        let (lines, drawn) = banner_lines(&settings, &SessionStats::new(), mascot_for(None), 80);
-        assert!(drawn);
-        assert_eq!(lines.len(), banner_rows(&settings));
-        let (mw, _) = mascot_size(&settings);
-        for i in 0..6 {
-            let row = &lines[TOP_GAP as usize + i];
-            // 10 pixels, cada um com a largura do estilo escolhido, depois a margem de 2 colunas.
-            let pixels = &row.spans[..10];
-            assert!(pixels.iter().all(|s| s.content.chars().all(|c| c == ' ')), "linha {i}");
-            assert_eq!(pixels.iter().map(|s| s.content.chars().count()).sum::<usize>(), usize::from(mw), "linha {i}");
-            assert_eq!(row.spans[10].content, "  ", "margem entre mascote e texto");
-        }
-        let lit: usize = lines[TOP_GAP as usize..TOP_GAP as usize + 6]
-            .iter()
-            .map(|r| r.spans[..10].iter().filter(|s| s.style.bg == Some(ratatui::style::Color::Rgb(255, 204, 0))).count())
-            .sum();
-        assert!(lit > 0, "o mascote tem pixels acesos com #FFCC00");
-        let head = lines[TOP_GAP as usize].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
-        assert!(head.contains("BitClaw"));
     }
 
     #[test]

@@ -35,7 +35,6 @@ pub struct Settings {
     pub color: bool,
     pub graphics: bool,
     // Terminal.app: o mascote vai em blocos de fundo colorido, sem imagem nem meios-blocos.
-    pub cells: bool,
     // Captura o mouse: a roda rola a conversa e arrastar seleciona e copia. Sem ela (`--no-mouse`), o
     // terminal seleciona sozinho e a conversa rola só pelo teclado.
     pub mouse: bool,

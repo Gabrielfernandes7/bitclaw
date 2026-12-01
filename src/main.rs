@@ -289,7 +289,6 @@ fn run() -> Result<(), String> {
             plan: Arc::new(std::sync::atomic::AtomicBool::new(args.plan)),
             color,
             graphics: color && app::tui::brand::Graphics::is_supported(),
-            cells: color && app::tui::brand::Graphics::cells_supported() && app::tui::brand::CellStyle::current().uses_cells(),
             mouse: !args.no_mouse,
             root: root.clone(),
         };

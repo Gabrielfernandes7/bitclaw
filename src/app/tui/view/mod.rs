@@ -95,9 +95,9 @@ pub(in crate::app::tui) fn mascot_for(play: Option<(Instant, Mood)>) -> Mascot {
     }
 }
 
-// Tamanho (colunas, linhas) do mascote: 10×3 com imagem ou meios-blocos; no Terminal.app, blocos de fundo de `cell_width()` × 6.
-pub(in crate::app::tui) fn mascot_size(settings: &Settings) -> (u16, u16) {
-    if settings.cells { (brand::cell_width(), brand::CELL_ROWS) } else { (brand::WIDTH, MASCOT_ROWS) }
+// Tamanho (colunas, linhas) do mascote: 10×3, com imagem ou em meios-blocos.
+pub(in crate::app::tui) fn mascot_size(_settings: &Settings) -> (u16, u16) {
+    (brand::WIDTH, MASCOT_ROWS)
 }
 
 // Largura mínima da janela para o mascote ao lado do texto. Abaixo disso o texto do modelo não cabe ao lado dele.
@@ -147,17 +147,7 @@ pub(in crate::app::tui) fn banner_lines(settings: &Settings, stats: &SessionStat
     let (mw, mh) = mascot_size(settings);
     let with_mascot = mascot_rect(Rect::new(0, 0, width, mh), (mw, mh)).is_some();
     if with_mascot {
-        if settings.cells {
-            // Terminal.app: as linhas já vêm com o fundo colorido de cada pixel.
-            for (i, art) in brand::frame_cells(mascot.mood, mascot.ms).into_iter().enumerate().take(mh as usize) {
-                let mut spans = art.spans;
-                spans.push(Span::raw("  "));
-                if let Some(h) = head.get(i) {
-                    spans.extend(h.spans.iter().cloned());
-                }
-                lines.push(Line::from(spans));
-            }
-        } else if settings.graphics {
+        if settings.graphics {
             let pad = " ".repeat(mw as usize);
             for i in 0..mh as usize {
                 let mut spans = vec![Span::raw(pad.clone()), Span::raw(" ".repeat(GRAPHIC_GAP))];
