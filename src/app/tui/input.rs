@@ -39,7 +39,7 @@ impl App {
         // Decisão pendente: só as teclas de resposta valem (ver `AppState::approval_key`).
         match self.approval_key(key) {
             Decision::Cancelled => {
-                self.cancel.store(true, Ordering::Relaxed);
+                self.set_cancel(true);
                 return Ok(false);
             }
             Decision::Replied | Decision::Held => return Ok(false),
@@ -181,13 +181,6 @@ impl App {
         Ok(false)
     }
 
-    pub(super) fn interrupt(&mut self) {
-        if let Some(work) = &mut self.work {
-            work.cancelling = true;
-            self.cancel.store(true, Ordering::Relaxed);
-        }
-    }
-
     // Envia o texto do editor: comando `/` ou tarefa para o agente. Devolve `true` para sair.
     pub(super) fn submit(&mut self, text: &str) -> io::Result<bool> {
         // Mandou algo: a conversa volta ao fim, para a resposta aparecer.
@@ -206,14 +199,14 @@ impl App {
             _ if command.is_some_and(|c| c.name == "/welcome-dev") => return self.leave_for(Next::Welcome),
             _ if command.is_some_and(|c| c.name == "/openrouter") => return self.leave_for(Next::OpenRouter),
             _ if command.is_some_and(|c| c.name == "/clear") => {
-                let _ = self.commands.send(Command::Clear);
+                self.send(Command::Clear);
                 self.clear_screen()?;
             }
             _ if command.is_some_and(|c| c.name == "/undo") => {
-                let _ = self.commands.send(Command::Undo);
+                self.send(Command::Undo);
             }
             _ if command.is_some_and(|c| c.name == "/memory") => {
-                let _ = self.commands.send(Command::Memory);
+                self.send(Command::Memory);
             }
             _ if command.is_some_and(|c| c.name == "/think") => self.think_command()?,
             _ if command.is_some_and(|c| c.name == "/model") => self.model_command(arg)?,
@@ -266,68 +259,15 @@ impl App {
                 let mut lines = markdown::plain(task, width, Span::styled("❯ ", bold(YELLOW)), Style::default(), &palette());
                 lines.push(Line::default());
                 self.print(lines)?;
-                self.cancel.store(false, Ordering::Relaxed);
+                self.set_cancel(false);
                 self.stats.turns += 1;
-                let _ = self.commands.send(Command::Submit(super::mention::expand(&self.settings.root, task)));
+                let text = super::mention::expand(&self.settings.root, task);
+                self.send(Command::Submit(text));
                 self.work =
                     Some(Work::new("pensando"));
             }
         }
         Ok(false)
-    }
-
-    pub(super) fn switch_model(&self, model: ModelInfo) {
-        let _ = self.commands.send(Command::SwitchModel(model));
-    }
-
-    // `/think`: liga no padrão do modelo ou desliga. É um atalho de `/effort`.
-    pub(super) fn think_command(&mut self) -> io::Result<()> {
-        let model = self.active_model();
-        if matches!(model.capabilities.reasoning, Reasoning::Unsupported) {
-            return self.print(vec![note("este modelo não tem raciocínio configurável."), Line::default()]);
-        }
-        let next = model.capabilities.toggle_think(*locked(&self.settings.effort));
-        *locked(&self.settings.effort) = next;
-        if next.is_off() {
-            return self.print(vec![note("thinking desligado."), Line::default()]);
-        }
-        let mut lines = self.warning(brand::THINK_WARNING)?;
-        lines.push(Line::default());
-        self.print(lines)
-    }
-
-    // `/plan [on|off]`: liga, desliga ou alterna o modo Plan. Vale já no próximo passo do agente.
-    pub(super) fn plan_command(&mut self, arg: &str) -> io::Result<()> {
-        use std::sync::atomic::Ordering::Relaxed;
-        let now = self.settings.plan.load(Relaxed);
-        let next = match arg {
-            "" => !now,
-            "on" | "ligar" | "sim" => true,
-            "off" | "desligar" | "não" | "nao" => false,
-            _ => return self.print(vec![note("uso: /plan [on|off]"), Line::default()]),
-        };
-        if self.work.is_some() {
-            return self.print(vec![note("espere a tarefa terminar para mudar o modo Plan."), Line::default()]);
-        }
-        self.settings.plan.store(next, Relaxed);
-        let _ = self.commands.send(Command::Plan(next));
-        let text = if next {
-            "modo Plan ligado: só leitura. Nada é editado, criado, removido nem executado. /plan desliga."
-        } else {
-            "modo Plan desligado: as ferramentas de alteração voltaram."
-        };
-        self.print(vec![note(text), Line::default()])
-    }
-
-    // `/init`: o agente monta o rascunho e pede aprovação; a prévia aparece como as outras edições.
-    pub(super) fn init_command(&mut self) -> io::Result<()> {
-        if self.work.is_some() {
-            return self.print(vec![note("espere a tarefa terminar para criar o AGENTS.md."), Line::default()]);
-        }
-        self.cancel.store(false, Ordering::Relaxed);
-        let _ = self.commands.send(Command::Init);
-        self.work = Some(Work::new("montando AGENTS.md"));
-        Ok(())
     }
 
     // `/skill install <origem>` baixa e mostra a prévia; `/skill yes` instala; `/skill no` descarta.
@@ -391,107 +331,4 @@ impl App {
         self.print(lines)
     }
 
-    // `/context`: sem argumento mostra a janela e o que muda ao mexer nela; com um valor (ou `reset`), troca.
-    pub(super) fn context_command(&mut self, arg: &str) -> io::Result<()> {
-        let default = self.settings.default_options.num_ctx as usize;
-        let current = locked(&self.settings.options).num_ctx as usize;
-        let max = self.active_model().capabilities.context_window;
-        let target = match parse_context(arg) {
-            Err(e) => return self.print(vec![note(&e), Line::default()]),
-            Ok(Setting::Show) => {
-                let limit = max.map_or(String::new(), |m| format!(" · máximo do modelo {m}"));
-                let mut lines = vec![
-                    note(&format!("contexto {current} tokens · padrão {default}{limit}")),
-                    note("troque com /context <tokens> (16384 ou 16k) e volte ao padrão com /context reset."),
-                    note(brand::CONTEXT_RAISE_HEAD),
-                ];
-                lines.extend(brand::CONTEXT_COSTS.iter().map(|t| note(&format!("• {t}"))));
-                lines.push(Line::default());
-                return self.print(lines);
-            }
-            Ok(Setting::Reset) => default,
-            Ok(Setting::Set(n)) => n,
-        };
-        if self.work.is_some() {
-            return self.print(vec![note("espere a tarefa terminar para mudar o contexto."), Line::default()]);
-        }
-        if let Some(m) = max.filter(|&m| target > m) {
-            return self.print(vec![note(&format!("este modelo aceita no máximo {m} tokens.")), Line::default()]);
-        }
-        if target == current {
-            return self.print(vec![note(&format!("o contexto já está em {current} tokens.")), Line::default()]);
-        }
-        let _ = self.commands.send(Command::SetContext(target));
-        let mut lines = if target > current {
-            let mut lines = self.warning(brand::CONTEXT_RAISE_HEAD)?;
-            lines.extend(brand::CONTEXT_COSTS.iter().map(|t| note(&format!("• {t}"))));
-            lines
-        } else {
-            self.warning(brand::CONTEXT_LOWER)?
-        };
-        lines.push(Line::default());
-        self.print(lines)
-    }
-
-    // `/model`: sem argumento abre o painel; com um id, troca direto. A troca espera a tarefa atual.
-    pub(super) fn model_command(&mut self, arg: &str) -> io::Result<()> {
-        let action = parse_model_arg(arg);
-        if let ModelAction::Show(name) = &action {
-            return self.model_show(name.as_deref());
-        }
-        if self.work.is_some() {
-            return self.print(vec![note("espere a tarefa terminar para trocar de modelo."), Line::default()]);
-        }
-        if let ModelAction::Load(name) = &action {
-            return match self.settings.catalog.find(name) {
-                Ok(Some(model)) => {
-                    self.switch_model(model);
-                    Ok(())
-                }
-                Ok(None) => self.print(vec![note(&format!("modelo não instalado: {name}. Veja /model.")), Line::default()]),
-                Err(e) => self.print(vec![note(&format!("não consegui consultar os modelos: {e}")), Line::default()]),
-            };
-        }
-        match self.settings.catalog.list() {
-            Ok(models) if models.is_empty() => {
-                self.print(vec![note("nenhum modelo disponível neste provedor (no Ollama, instale com: ollama pull <modelo>)"), Line::default()])
-            }
-            Ok(models) => {
-                self.model_picker = Some(ModelPicker { query: String::new(), index: 0, models });
-                Ok(())
-            }
-            Err(e) => self.print(vec![note(&format!("não consegui listar os modelos: {e}")), Line::default()]),
-        }
-    }
-
-    // Teclas do painel de modelos. Enter escolhe e fecha; Esc fecha sem trocar. Devolve `true` para sair (nunca sai).
-    pub(super) fn model_picker_key(&mut self, key: KeyEvent) -> io::Result<bool> {
-        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-        let Some(mp) = self.model_picker.as_mut() else { return Ok(false) };
-        let rows = model_rows(mp);
-        let last = rows.len().saturating_sub(1);
-        let chosen = rows.get(mp.index).map(|&i| mp.models[i].clone());
-        match key.code {
-            KeyCode::Esc => self.model_picker = None,
-            KeyCode::Char('c') if ctrl => self.model_picker = None,
-            KeyCode::Enter => {
-                self.model_picker = None;
-                if let Some(model) = chosen {
-                    self.switch_model(model);
-                }
-            }
-            KeyCode::Up => mp.index = mp.index.saturating_sub(1),
-            KeyCode::Down => mp.index = (mp.index + 1).min(last),
-            KeyCode::Backspace => {
-                mp.query.pop();
-                mp.index = 0;
-            }
-            KeyCode::Char(c) if !ctrl => {
-                mp.query.push(c);
-                mp.index = 0;
-            }
-            _ => {}
-        }
-        Ok(false)
-    }
 }

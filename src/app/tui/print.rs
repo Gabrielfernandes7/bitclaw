@@ -1,12 +1,10 @@
 //! Saída para a conversa: cabeçalho, avisos, prévias e relatório do turno.
 
-use super::{App, brand, diff, markdown, theme::*, view::{self, aviso_line, note}};
-use super::locked;
-use bitclaw::agent::{INTERRUPTED, TurnReport};
-use bitclaw::tools::{Outcome, Preview};
+use super::theme::{YELLOW, bold};
+use bitclaw::agent::TurnReport;
+use bitclaw::tools::Outcome;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use std::io;
 
 // Colunas que um caractere ocupa na tela (os de largura dupla, como emojis, valem 2).
 fn cell_width(c: char) -> usize {
@@ -93,7 +91,7 @@ pub(super) fn clip_line(line: Line<'static>, width: usize) -> Line<'static> {
 
 // Marca a primeira linha da resposta com `●`, para separar os turnos. Troca o recuo de dois espaços,
 // que tem a mesma largura, sem deslocar o texto.
-fn mark_reply(mut lines: Vec<Line<'static>>) -> Vec<Line<'static>> {
+pub(super) fn mark_reply(mut lines: Vec<Line<'static>>) -> Vec<Line<'static>> {
     if let Some(first) = lines.first_mut() {
         let mark = Span::styled("● ", bold(YELLOW));
         let indented = first.spans.first().is_some_and(|s| s.content.starts_with("  "));
@@ -130,108 +128,6 @@ mod tests {
         assert_eq!(text(&lines[1]), "  segunda", "as demais linhas ficam como estavam");
         let bare = mark_reply(vec![Line::from(Span::raw("sem recuo"))]);
         assert_eq!(text(&bare[0]), "● sem recuo");
-    }
-}
-
-impl App {
-    pub(super) fn width(&mut self) -> io::Result<usize> {
-        Ok(self.terminal.size()?.width as usize)
-    }
-
-    // A abertura, no topo da conversa: o mascote com o nome, o projeto e o modelo ao lado, e depois o
-    // que não cabe ali (skills, pastas ignoradas) e os avisos de partida.
-    pub(super) fn print_header(&mut self) -> io::Result<()> {
-        let width = self.terminal.size()?.width;
-        let idle = view::Mascot { mood: brand::Mood::Idle, ms: 0 };
-        let (banner, _) = view::banner_lines(&self.settings, &self.stats, idle, width);
-        let mut lines: Vec<Line<'static>> = banner.into_iter().map(|l| clip_line(l, usize::from(width))).collect();
-        for extra in self.settings.info.iter().skip(view::INFO_ROWS - 1) {
-            lines.push(note(extra));
-        }
-        if self.settings.auto_yes {
-            lines.push(aviso_line("--yes ativo: edições serão aplicadas sem confirmação; executar scripts continua pedindo"));
-        }
-        if !locked(&self.settings.effort).is_off() {
-            lines.extend(self.warning(brand::THINK_WARNING)?);
-        }
-        lines.push(Line::default());
-        self.print(lines)
-    }
-
-    // Raciocínio do modelo: texto cinza e recuado, limitado a algumas linhas para não tomar a conversa.
-    pub(super) fn print_reasoning(&mut self, text: &str) -> io::Result<()> {
-        const MAX_LINES: usize = 12;
-        let width = self.width()?.saturating_sub(4).max(10);
-        let all: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
-        let mut lines = vec![Line::from(Span::styled("  raciocínio do modelo", bold(GRAY)))];
-        for line in all.iter().take(MAX_LINES) {
-            let cut: String = line.chars().take(width).collect();
-            lines.push(Line::from(Span::styled(format!("  {cut}"), fg(GRAY))));
-        }
-        if all.len() > MAX_LINES {
-            lines.push(note(&format!("… mais {} linhas de raciocínio", all.len() - MAX_LINES)));
-        }
-        lines.push(Line::default());
-        self.print(lines)
-    }
-
-    // Aviso em amarelo, quebrado na largura da janela.
-    pub(super) fn warning(&mut self, text: &str) -> io::Result<Vec<Line<'static>>> {
-        let width = self.width()?;
-        Ok(markdown::plain(text, width, Span::styled("  aviso: ", bold(ORANGE)), fg(ORANGE), &palette()))
-    }
-
-    // Prévia de uma alteração, com diff colorido (e o trecho que mudou em cada linha), antes de pedir a
-    // decisão. Cada bloco de alteração fica marcado na conversa, para `ctrl+n`/`ctrl+p` pularem entre eles.
-    pub(super) fn print_preview(&mut self, preview: &Preview, runs: bool) -> io::Result<()> {
-        let width = self.width()?.saturating_sub(4).max(10);
-        let (lines, hunks) = diff::preview_lines(preview, width, runs);
-        self.transcript.push_marked(lines, &hunks);
-        Ok(())
-    }
-
-    // Relatório do turno: o que sobrou depois dos passos (que já apareceram ao vivo), o texto do modelo e avisos.
-    pub(super) fn print_report(&mut self, report: &TurnReport) -> io::Result<()> {
-        let width = self.width()?;
-        let mut lines: Vec<Line<'static>> = Vec::new();
-        for t in &report.trims {
-            lines.push(note(&t.summary()));
-        }
-        if let Some(text) = harness_note(&report.stats) {
-            lines.push(note(&text));
-        }
-        if std::env::var_os("BITCLAW_STATS").is_some() {
-            lines.push(note(&report.stats.line()));
-            let usage = report.tool_usage_line();
-            if !usage.is_empty() {
-                lines.push(note(&usage));
-            }
-        }
-        let interrupted = report.error.as_deref() == Some(INTERRUPTED);
-        if report.text.is_empty() {
-            if !interrupted {
-                lines.push(Line::default());
-                lines.push(note("(sem resposta)"));
-            }
-        } else {
-            lines.push(Line::default());
-            lines.extend(mark_reply(markdown::render(&report.text, width, &palette())));
-        }
-        if let Some(e) = &report.error {
-            lines.push(if interrupted {
-                note("interrompido")
-            } else {
-                Line::from(Span::styled(format!("  interrompido: {e}"), fg(RED)))
-            });
-        }
-        for w in &report.warnings {
-            lines.push(aviso_line(w));
-        }
-        if let Some(text) = receipt(report) {
-            lines.push(note(&text));
-        }
-        lines.push(Line::default());
-        self.print(lines)
     }
 }
 

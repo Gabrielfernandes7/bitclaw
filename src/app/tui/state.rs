@@ -3,8 +3,24 @@
 
 use super::*;
 use ratatui_textarea::CursorMove;
+use super::print::{clip_line, harness_note, mark_reply, receipt};
+use super::theme::*;
+use bitclaw::agent::{INTERRUPTED, TurnReport};
+use bitclaw::tools::Preview;
+
+// O que o estado pede à execução (`App`): comandos para o worker e a flag de cancelamento. A `App` esvazia
+// a fila depois de cada evento. O cancelamento sai primeiro: `submit` o desliga antes de mandar a tarefa.
+#[derive(Default)]
+pub(super) struct Outbox {
+    pub(super) commands: Vec<Command>,
+    pub(super) cancel: Option<bool>,
+}
 
 pub(super) struct AppState {
+    // Pedidos à execução: ver `Outbox`.
+    pub(super) outbox: Outbox,
+    // Largura da tela, para quebrar o texto que vai para a conversa. A `App` a atualiza antes de cada desenho.
+    pub(super) width: u16,
     pub(super) editor: TextArea<'static>,
     pub(super) work: Option<Work>,
     pub(super) usage: Option<Usage>,
@@ -99,6 +115,8 @@ impl AppState {
             skill_pending: None,
             notify: std::env::var("BITCLAW_NOTIFY").is_ok_and(|v| !v.is_empty() && v != "0"),
             focused: None,
+            outbox: Outbox::default(),
+            width: 80,
         }
     }
 
@@ -351,6 +369,16 @@ impl AppState {
         PaletteEffect::None
     }
 
+    // Manda um comando ao worker (na próxima passagem da `App`).
+    pub(super) fn send(&mut self, command: Command) {
+        self.outbox.commands.push(command);
+    }
+
+    // Liga ou desliga o cancelamento do turno (na próxima passagem da `App`).
+    pub(super) fn set_cancel(&mut self, on: bool) {
+        self.outbox.cancel = Some(on);
+    }
+
     // Teclas de uma decisão pendente (executar um script, alterar um arquivo). `s` aprova; `a` aprova o resto do
     // turno quando a decisão permite; `n`, Esc e Enter recusam; Ctrl+C recusa e marca o turno para cancelar. Outras
     // teclas são engolidas e a decisão continua pendente.
@@ -515,6 +543,283 @@ impl AppState {
         };
         locked(&self.settings.options).temperature = target;
         self.print(vec![note(&format!("temperatura {target} · {}", temperature_effect(target))), Line::default()])
+    }
+}
+
+impl AppState {
+    // `/context`: sem argumento mostra a janela e o que muda ao mexer nela; com um valor (ou `reset`), troca.
+    pub(super) fn context_command(&mut self, arg: &str) -> io::Result<()> {
+        let default = self.settings.default_options.num_ctx as usize;
+        let current = locked(&self.settings.options).num_ctx as usize;
+        let max = self.active_model().capabilities.context_window;
+        let target = match parse_context(arg) {
+            Err(e) => return self.print(vec![note(&e), Line::default()]),
+            Ok(Setting::Show) => {
+                let limit = max.map_or(String::new(), |m| format!(" · máximo do modelo {m}"));
+                let mut lines = vec![
+                    note(&format!("contexto {current} tokens · padrão {default}{limit}")),
+                    note("troque com /context <tokens> (16384 ou 16k) e volte ao padrão com /context reset."),
+                    note(brand::CONTEXT_RAISE_HEAD),
+                ];
+                lines.extend(brand::CONTEXT_COSTS.iter().map(|t| note(&format!("• {t}"))));
+                lines.push(Line::default());
+                return self.print(lines);
+            }
+            Ok(Setting::Reset) => default,
+            Ok(Setting::Set(n)) => n,
+        };
+        if self.work.is_some() {
+            return self.print(vec![note("espere a tarefa terminar para mudar o contexto."), Line::default()]);
+        }
+        if let Some(m) = max.filter(|&m| target > m) {
+            return self.print(vec![note(&format!("este modelo aceita no máximo {m} tokens.")), Line::default()]);
+        }
+        if target == current {
+            return self.print(vec![note(&format!("o contexto já está em {current} tokens.")), Line::default()]);
+        }
+        self.send(Command::SetContext(target));
+        let mut lines = if target > current {
+            let mut lines = self.warning(brand::CONTEXT_RAISE_HEAD)?;
+            lines.extend(brand::CONTEXT_COSTS.iter().map(|t| note(&format!("• {t}"))));
+            lines
+        } else {
+            self.warning(brand::CONTEXT_LOWER)?
+        };
+        lines.push(Line::default());
+        self.print(lines)
+    }
+
+    // Imprime o bloco de passos que estiver aberto, se houver, e o fecha.
+    pub(super) fn flush_group(&mut self) -> Result<(), String> {
+        let Some(group) = self.group.take() else { return Ok(()) };
+        let width = self.width().map_err(|e| e.to_string())?;
+        let (closed, open, detail) = group.parts(width);
+        self.transcript.push_fold(closed, open, detail);
+        Ok(())
+    }
+
+    // `/init`: o agente monta o rascunho e pede aprovação; a prévia aparece como as outras edições.
+    pub(super) fn init_command(&mut self) -> io::Result<()> {
+        if self.work.is_some() {
+            return self.print(vec![note("espere a tarefa terminar para criar o AGENTS.md."), Line::default()]);
+        }
+        self.set_cancel(false);
+        self.send(Command::Init);
+        self.work = Some(Work::new("montando AGENTS.md"));
+        Ok(())
+    }
+
+    pub(super) fn interrupt(&mut self) {
+        if let Some(work) = &mut self.work {
+            work.cancelling = true;
+            self.set_cancel(true);
+        }
+    }
+
+    // `/model`: sem argumento abre o painel; com um id, troca direto. A troca espera a tarefa atual.
+    pub(super) fn model_command(&mut self, arg: &str) -> io::Result<()> {
+        let action = parse_model_arg(arg);
+        if let ModelAction::Show(name) = &action {
+            return self.model_show(name.as_deref());
+        }
+        if self.work.is_some() {
+            return self.print(vec![note("espere a tarefa terminar para trocar de modelo."), Line::default()]);
+        }
+        if let ModelAction::Load(name) = &action {
+            return match self.settings.catalog.find(name) {
+                Ok(Some(model)) => {
+                    self.switch_model(model);
+                    Ok(())
+                }
+                Ok(None) => self.print(vec![note(&format!("modelo não instalado: {name}. Veja /model.")), Line::default()]),
+                Err(e) => self.print(vec![note(&format!("não consegui consultar os modelos: {e}")), Line::default()]),
+            };
+        }
+        match self.settings.catalog.list() {
+            Ok(models) if models.is_empty() => {
+                self.print(vec![note("nenhum modelo disponível neste provedor (no Ollama, instale com: ollama pull <modelo>)"), Line::default()])
+            }
+            Ok(models) => {
+                self.model_picker = Some(ModelPicker { query: String::new(), index: 0, models });
+                Ok(())
+            }
+            Err(e) => self.print(vec![note(&format!("não consegui listar os modelos: {e}")), Line::default()]),
+        }
+    }
+
+    // Teclas do painel de modelos. Enter escolhe e fecha; Esc fecha sem trocar. Devolve `true` para sair (nunca sai).
+    pub(super) fn model_picker_key(&mut self, key: KeyEvent) -> io::Result<bool> {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let Some(mp) = self.model_picker.as_mut() else { return Ok(false) };
+        let rows = model_rows(mp);
+        let last = rows.len().saturating_sub(1);
+        let chosen = rows.get(mp.index).map(|&i| mp.models[i].clone());
+        match key.code {
+            KeyCode::Esc => self.model_picker = None,
+            KeyCode::Char('c') if ctrl => self.model_picker = None,
+            KeyCode::Enter => {
+                self.model_picker = None;
+                if let Some(model) = chosen {
+                    self.switch_model(model);
+                }
+            }
+            KeyCode::Up => mp.index = mp.index.saturating_sub(1),
+            KeyCode::Down => mp.index = (mp.index + 1).min(last),
+            KeyCode::Backspace => {
+                mp.query.pop();
+                mp.index = 0;
+            }
+            KeyCode::Char(c) if !ctrl => {
+                mp.query.push(c);
+                mp.index = 0;
+            }
+            _ => {}
+        }
+        Ok(false)
+    }
+
+    // `/plan [on|off]`: liga, desliga ou alterna o modo Plan. Vale já no próximo passo do agente.
+    pub(super) fn plan_command(&mut self, arg: &str) -> io::Result<()> {
+        use std::sync::atomic::Ordering::Relaxed;
+        let now = self.settings.plan.load(Relaxed);
+        let next = match arg {
+            "" => !now,
+            "on" | "ligar" | "sim" => true,
+            "off" | "desligar" | "não" | "nao" => false,
+            _ => return self.print(vec![note("uso: /plan [on|off]"), Line::default()]),
+        };
+        if self.work.is_some() {
+            return self.print(vec![note("espere a tarefa terminar para mudar o modo Plan."), Line::default()]);
+        }
+        self.settings.plan.store(next, Relaxed);
+        self.send(Command::Plan(next));
+        let text = if next {
+            "modo Plan ligado: só leitura. Nada é editado, criado, removido nem executado. /plan desliga."
+        } else {
+            "modo Plan desligado: as ferramentas de alteração voltaram."
+        };
+        self.print(vec![note(text), Line::default()])
+    }
+
+    // A abertura, no topo da conversa: o mascote com o nome, o projeto e o modelo ao lado, e depois o
+    // que não cabe ali (skills, pastas ignoradas) e os avisos de partida.
+    pub(super) fn print_header(&mut self) -> io::Result<()> {
+        let width = self.width;
+        let idle = view::Mascot { mood: brand::Mood::Idle, ms: 0 };
+        let (banner, _) = view::banner_lines(&self.settings, &self.stats, idle, width);
+        let mut lines: Vec<Line<'static>> = banner.into_iter().map(|l| clip_line(l, usize::from(width))).collect();
+        for extra in self.settings.info.iter().skip(view::INFO_ROWS - 1) {
+            lines.push(note(extra));
+        }
+        if self.settings.auto_yes {
+            lines.push(aviso_line("--yes ativo: edições serão aplicadas sem confirmação; executar scripts continua pedindo"));
+        }
+        if !locked(&self.settings.effort).is_off() {
+            lines.extend(self.warning(brand::THINK_WARNING)?);
+        }
+        lines.push(Line::default());
+        self.print(lines)
+    }
+
+    // Prévia de uma alteração, com diff colorido (e o trecho que mudou em cada linha), antes de pedir a
+    // decisão. Cada bloco de alteração fica marcado na conversa, para `ctrl+n`/`ctrl+p` pularem entre eles.
+    pub(super) fn print_preview(&mut self, preview: &Preview, runs: bool) -> io::Result<()> {
+        let width = self.width()?.saturating_sub(4).max(10);
+        let (lines, hunks) = diff::preview_lines(preview, width, runs);
+        self.transcript.push_marked(lines, &hunks);
+        Ok(())
+    }
+
+    // Raciocínio do modelo: texto cinza e recuado, limitado a algumas linhas para não tomar a conversa.
+    pub(super) fn print_reasoning(&mut self, text: &str) -> io::Result<()> {
+        const MAX_LINES: usize = 12;
+        let width = self.width()?.saturating_sub(4).max(10);
+        let all: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+        let mut lines = vec![Line::from(Span::styled("  raciocínio do modelo", bold(GRAY)))];
+        for line in all.iter().take(MAX_LINES) {
+            let cut: String = line.chars().take(width).collect();
+            lines.push(Line::from(Span::styled(format!("  {cut}"), fg(GRAY))));
+        }
+        if all.len() > MAX_LINES {
+            lines.push(note(&format!("… mais {} linhas de raciocínio", all.len() - MAX_LINES)));
+        }
+        lines.push(Line::default());
+        self.print(lines)
+    }
+
+    // Relatório do turno: o que sobrou depois dos passos (que já apareceram ao vivo), o texto do modelo e avisos.
+    pub(super) fn print_report(&mut self, report: &TurnReport) -> io::Result<()> {
+        let width = self.width()?;
+        let mut lines: Vec<Line<'static>> = Vec::new();
+        for t in &report.trims {
+            lines.push(note(&t.summary()));
+        }
+        if let Some(text) = harness_note(&report.stats) {
+            lines.push(note(&text));
+        }
+        if std::env::var_os("BITCLAW_STATS").is_some() {
+            lines.push(note(&report.stats.line()));
+            let usage = report.tool_usage_line();
+            if !usage.is_empty() {
+                lines.push(note(&usage));
+            }
+        }
+        let interrupted = report.error.as_deref() == Some(INTERRUPTED);
+        if report.text.is_empty() {
+            if !interrupted {
+                lines.push(Line::default());
+                lines.push(note("(sem resposta)"));
+            }
+        } else {
+            lines.push(Line::default());
+            lines.extend(mark_reply(markdown::render(&report.text, width, &palette())));
+        }
+        if let Some(e) = &report.error {
+            lines.push(if interrupted {
+                note("interrompido")
+            } else {
+                Line::from(Span::styled(format!("  interrompido: {e}"), fg(RED)))
+            });
+        }
+        for w in &report.warnings {
+            lines.push(aviso_line(w));
+        }
+        if let Some(text) = receipt(report) {
+            lines.push(note(&text));
+        }
+        lines.push(Line::default());
+        self.print(lines)
+    }
+
+    pub(super) fn switch_model(&mut self, model: ModelInfo) {
+        self.send(Command::SwitchModel(model));
+    }
+
+    // `/think`: liga no padrão do modelo ou desliga. É um atalho de `/effort`.
+    pub(super) fn think_command(&mut self) -> io::Result<()> {
+        let model = self.active_model();
+        if matches!(model.capabilities.reasoning, Reasoning::Unsupported) {
+            return self.print(vec![note("este modelo não tem raciocínio configurável."), Line::default()]);
+        }
+        let next = model.capabilities.toggle_think(*locked(&self.settings.effort));
+        *locked(&self.settings.effort) = next;
+        if next.is_off() {
+            return self.print(vec![note("thinking desligado."), Line::default()]);
+        }
+        let mut lines = self.warning(brand::THINK_WARNING)?;
+        lines.push(Line::default());
+        self.print(lines)
+    }
+
+    // Aviso em amarelo, quebrado na largura da janela.
+    pub(super) fn warning(&mut self, text: &str) -> io::Result<Vec<Line<'static>>> {
+        let width = self.width()?;
+        Ok(markdown::plain(text, width, Span::styled("  aviso: ", bold(ORANGE)), fg(ORANGE), &palette()))
+    }
+
+    // Largura da tela, vinda do estado (a `App` a mantém em dia).
+    pub(super) fn width(&self) -> io::Result<usize> {
+        Ok(usize::from(self.width))
     }
 }
 
@@ -691,5 +996,15 @@ mod tests {
         let effect = st.palette_input(key(KeyCode::Enter));
         assert!(matches!(effect, PaletteEffect::Submit(name) if name.contains("model")), "{effect:?}");
         assert!(st.palette.is_none(), "a paleta fecha ao escolher");
+    }
+
+    #[test]
+    fn the_outbox_holds_cancel_and_commands_for_the_runtime() {
+        // O estado não fala com o worker: ele enfileira. A `App` entrega (cancelamento primeiro).
+        let mut st = state();
+        st.set_cancel(false);
+        st.send(Command::Clear);
+        assert_eq!(st.outbox.cancel, Some(false));
+        assert!(matches!(st.outbox.commands.as_slice(), [Command::Clear]));
     }
 }

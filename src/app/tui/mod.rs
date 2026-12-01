@@ -230,6 +230,7 @@ impl App {
             dirty = false;
             was_busy = busy;
             let size = self.terminal.size().map_err(|e| e.to_string())?;
+            self.width = size.width;
             self.transcript.layout(size.width);
             let menu = self.menu_matches();
             let mentions = self.mention_matches().map(|m| m.entries).unwrap_or_default();
@@ -263,6 +264,17 @@ impl App {
             if self.wait_and_handle(wait, &mut dirty)? {
                 return Ok(());
             }
+            self.flush();
+        }
+    }
+
+    // Entrega ao worker o que o estado pediu: primeiro o cancelamento, depois os comandos.
+    fn flush(&mut self) {
+        if let Some(on) = self.state.outbox.cancel.take() {
+            self.cancel.store(on, Ordering::Relaxed);
+        }
+        for command in std::mem::take(&mut self.state.outbox.commands) {
+            let _ = self.commands.send(command);
         }
     }
 
@@ -277,6 +289,7 @@ impl App {
                         return Ok(true);
                     }
                 }
+                Event::Resize(width, _) => self.width = width,
                 Event::Mouse(mouse) => self.on_mouse(mouse),
                 Event::FocusGained => self.focused = Some(true),
                 Event::FocusLost => self.focused = Some(false),
@@ -321,15 +334,6 @@ impl App {
         let width = self.terminal.size()?.width;
         let (banner, _) = view::banner_lines(&self.settings, &self.stats, mascot_for(None), width);
         self.transcript.replace_head(banner.into_iter().map(|l| print::clip_line(l, usize::from(width))).collect());
-        Ok(())
-    }
-
-    // Imprime o bloco de passos que estiver aberto, se houver, e o fecha.
-    fn flush_group(&mut self) -> Result<(), String> {
-        let Some(group) = self.group.take() else { return Ok(()) };
-        let width = self.width().map_err(|e| e.to_string())?;
-        let (closed, open, detail) = group.parts(width);
-        self.transcript.push_fold(closed, open, detail);
         Ok(())
     }
 
