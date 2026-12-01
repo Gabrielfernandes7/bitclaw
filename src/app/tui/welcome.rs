@@ -117,7 +117,7 @@ fn scene(width: usize, scale: usize, ms: u128) -> Vec<Line<'static>> {
     const STARS: [(usize, usize); 9] = [(4, 1), (17, 3), (30, 0), (42, 2), (56, 1), (69, 4), (94, 2), (11, 4), (52, 4)];
     for (i, (fx, y)) in STARS.iter().enumerate() {
         // No mesmo ciclo de 4 s da piscada: a cena inteira se repete.
-        let twinkle = i % 4 == 0 && ((ms % 4000) / 1000 + i as u128) % 3 == 0;
+        let twinkle = i % 4 == 0 && ((ms % 4000) / 1000 + i as u128).is_multiple_of(3);
         let star = if twinkle || (fx + y) % 3 == 0 { '.' } else { '*' };
         if let Some(cell) = cv.get_mut(*y).and_then(|r| r.get_mut(fx * w / 100)) {
             *cell = (star, GRAY);

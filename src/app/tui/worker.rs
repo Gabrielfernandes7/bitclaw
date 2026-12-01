@@ -35,7 +35,8 @@ pub(super) enum UiEvent {
     Step { name: String, args: Value, result: StepResult },
     // Pedido de decisão. `runs` é verdadeiro quando a pergunta é sobre executar um script.
     Approval { preview: Preview, reply: Sender<bool>, runs: bool },
-    Done { result: Result<TurnReport, String>, usage: Usage },
+    // O relatório vai em `Box`: é grande, e o evento `Done` não deve inflar todos os outros.
+    Done { result: Result<Box<TurnReport>, String>, usage: Usage },
     Usage(Usage),
     // Tokens de uma chamada ao modelo: entrada e saída.
     Tokens { prompt: Option<u64>, output: Option<u64> },
@@ -123,20 +124,20 @@ impl Approver for ChannelApprover {
     }
 }
 
+// Estado compartilhado com a interface: o cancelamento e os valores que `/model`, `/effort` e `/temp` mudam.
+pub(super) struct Shared {
+    pub(super) cancel: Arc<AtomicBool>,
+    pub(super) active: Arc<Mutex<ModelInfo>>,
+    pub(super) effort: SharedEffort,
+    pub(super) options: SharedOptions,
+}
+
 // A sessão é criada dentro da thread: ela não precisa ser `Send`.
-pub(super) fn worker<F>(
-    make: F,
-    make_model: ModelFactory,
-    auto_yes: bool,
-    commands: Receiver<Command>,
-    tx: Sender<UiEvent>,
-    cancel: Arc<AtomicBool>,
-    active: Arc<Mutex<ModelInfo>>,
-    effort: SharedEffort,
-    options: SharedOptions,
-) where
+pub(super) fn worker<F>(make: F, make_model: ModelFactory, auto_yes: bool, commands: Receiver<Command>, tx: Sender<UiEvent>, shared: Shared)
+where
     F: FnOnce(Box<dyn Approver>) -> Result<Session, String>,
 {
+    let Shared { cancel, active, effort, options } = shared;
     let approver: Box<dyn Approver> = Box::new(ChannelApprover { tx: tx.clone(), auto_edits: auto_yes });
     let mut session = match make(approver) {
         Ok(s) => s,
@@ -153,7 +154,7 @@ pub(super) fn worker<F>(
                 cancel.store(false, Ordering::Relaxed);
                 bitclaw::toolkit::fs::journal::begin_turn(session.root());
                 let result = session.submit(&text, &progress);
-                let _ = tx.send(UiEvent::Done { result, usage: session.usage() });
+                let _ = tx.send(UiEvent::Done { result: result.map(Box::new), usage: session.usage() });
             }
             Command::Clear => {
                 session.clear();

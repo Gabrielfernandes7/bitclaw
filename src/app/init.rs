@@ -321,7 +321,7 @@ fn docs(root: &Path) -> String {
             let name = f.file_name().to_string_lossy().into_owned();
             let title = fs::read_to_string(f.path())
                 .ok()
-                .and_then(|t| t.lines().find_map(|l| l.strip_prefix("# ").map(|h| first_sentence(h))));
+                .and_then(|t| t.lines().find_map(|l| l.strip_prefix("# ").map(first_sentence)));
             out.push_str(&bullet(&format!("docs/{name}"), title.as_deref()));
         }
     }

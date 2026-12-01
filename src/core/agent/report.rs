@@ -160,7 +160,7 @@ impl TurnReport {
                 None => rows.push((a.name.clone(), 1, chars)),
             }
         }
-        rows.sort_by(|a, b| b.2.cmp(&a.2));
+        rows.sort_by_key(|r| std::cmp::Reverse(r.2));
         rows
     }
 

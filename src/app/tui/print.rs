@@ -225,7 +225,7 @@ impl App {
             });
         }
         for w in &report.warnings {
-            lines.push(aviso_line(&w));
+            lines.push(aviso_line(w));
         }
         if let Some(text) = receipt(report) {
             lines.push(note(&text));

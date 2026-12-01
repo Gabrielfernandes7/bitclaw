@@ -354,21 +354,6 @@ fn short_path(path: &std::path::Path, max: usize) -> String {
     format!("…{tail}")
 }
 
-#[cfg(test)]
-mod tests {
-    use super::short_path;
-    use std::path::Path;
-
-    #[test]
-    fn long_paths_keep_their_end() {
-        assert_eq!(short_path(Path::new("/a/b"), 48), "/a/b");
-        let long = Path::new("/var/folders/xyz/T/scratchpad/7fe2835f-0d01-4e01-86b3-343391a80856/projeto");
-        let short = short_path(long, 30);
-        assert_eq!(short.chars().count(), 30);
-        assert!(short.starts_with('…') && short.ends_with("/projeto"), "{short}");
-    }
-}
-
 // Monta a sessão: as ferramentas vêm do toolkit, pelos nomes do TOML.
 fn build_session(cfg: &AgentConfig, client: Box<dyn ChatModel>, approver: Box<dyn Approver>, root: &std::path::Path, plan: bool, auto_yes: bool, persona: Option<&str>) -> Result<Session, String> {
     let tools = toolkit::registry_from_names(&cfg.tools).map_err(|e| format!("configuração: {e}"))?;
@@ -389,4 +374,19 @@ fn build_session(cfg: &AgentConfig, client: Box<dyn ChatModel>, approver: Box<dy
     let builder = builder.persona(persona.unwrap_or(""));
     let builder = if cfg.limits.verify { builder.verifier(Box::new(toolkit::verify::ProjectCheck)) } else { builder };
     builder.build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::short_path;
+    use std::path::Path;
+
+    #[test]
+    fn long_paths_keep_their_end() {
+        assert_eq!(short_path(Path::new("/a/b"), 48), "/a/b");
+        let long = Path::new("/var/folders/xyz/T/scratchpad/7fe2835f-0d01-4e01-86b3-343391a80856/projeto");
+        let short = short_path(long, 30);
+        assert_eq!(short.chars().count(), 30);
+        assert!(short.starts_with('…') && short.ends_with("/projeto"), "{short}");
+    }
 }

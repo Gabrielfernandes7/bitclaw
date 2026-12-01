@@ -40,7 +40,7 @@ impl App {
                     Some(Action::ToggleSteps) => {
                         self.transcript.toggle_last();
                     }
-                    Some(Action::End) => self.transcript.to_end(),
+                    Some(Action::End) => self.transcript.scroll_to_end(),
                     None => {}
                 }
             }
@@ -78,7 +78,7 @@ impl App {
                 return Ok(false);
             }
             Decision::Replied | Decision::Held => return Ok(false),
-            Decision::NoDecision => {}
+            Decision::Pass => {}
         }
 
         // Painel de skills aberto: ele recebe todas as teclas, inclusive ↑/↓ (que, sem isso, iam para o histórico do editor).
@@ -226,7 +226,7 @@ impl App {
     // Envia o texto do editor: comando `/` ou tarefa para o agente. Devolve `true` para sair.
     pub(super) fn submit(&mut self, text: &str) -> io::Result<bool> {
         // Mandou algo: a conversa volta ao fim, para a resposta aparecer.
-        self.transcript.to_end();
+        self.transcript.scroll_to_end();
         self.editor = new_editor();
         self.history.push(text);
         // Comando com argumento: `/model <id>` e `/effort <nível>`. O nome decide o comando; o resto é o argumento.
@@ -260,7 +260,7 @@ impl App {
             _ if command.is_some_and(|c| c.name == "/notify") => self.notify_command(arg)?,
             _ if command.is_some_and(|c| c.name == "/soul") => {
                 let mut lines = match crate::app::soul::load(&self.settings.root) {
-                    Some(text) => text.lines().map(|l| note(l)).collect(),
+                    Some(text) => text.lines().map(note).collect(),
                     None => vec![note("sem SOUL.md. Rode `bitclaw soul` num terminal para responder às perguntas.")],
                 };
                 lines.push(note("mudanças no arquivo valem na próxima abertura do BitClaw."));

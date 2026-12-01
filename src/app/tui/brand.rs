@@ -128,7 +128,7 @@ fn render(map: &[Vec<char>]) -> Vec<String> {
 
 // Linhas de terminal do mascote parado, como aparece no cabeçalho.
 pub fn crab() -> Vec<String> {
-    render(&base_map())
+    render(base_map())
 }
 
 // Números de animação do mascote. Ele fica parado (`Idle` em 0 ms) e só se mexe ao abrir o
@@ -428,13 +428,11 @@ impl Graphics {
                 return Some(Self { picker });
             }
             if prog.contains("iTerm") {
-                let mut opts = ratatui_image::picker::cap_parser::QueryStdioOptions::default();
-                opts.timeout_ms = 40;
-                if let Ok(picker) = Picker::from_query_stdio_with_options(opts) {
-                    if picker.protocol_type() == ProtocolType::Iterm2 {
+                let opts = ratatui_image::picker::cap_parser::QueryStdioOptions { timeout_ms: 40, ..Default::default() };
+                if let Ok(picker) = Picker::from_query_stdio_with_options(opts)
+                    && picker.protocol_type() == ProtocolType::Iterm2 {
                         return Some(Self { picker });
                     }
-                }
                 let mut picker = Picker::halfblocks();
                 picker.set_protocol_type(ProtocolType::Iterm2);
                 return Some(Self { picker });
@@ -552,8 +550,8 @@ pub fn plain_header(lines: &[String]) -> String {
         .collect();
     // Linhas que não cabem ao lado do mascote descem abaixo dele, alinhadas com o texto.
     let pad = " ".repeat(glyph.first().map_or(0, |g| g.chars().count()) + 2);
-    for j in (glyph.len() - offset.min(glyph.len()))..lines.len() {
-        out.push(format!("{pad}{}", lines[j]));
+    for line in lines.iter().skip(glyph.len() - offset.min(glyph.len())) {
+        out.push(format!("{pad}{line}"));
     }
     out.join("\n")
 }

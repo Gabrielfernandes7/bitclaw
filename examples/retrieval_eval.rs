@@ -172,7 +172,7 @@ fn report(title: &str, root: &Path, queries: &[Query]) {
             s.rr / s.positives.max(1) as f64,
             s.false_hints,
             s.negatives,
-            if s.hints == 0 { 0 } else { s.chars / s.hints },
+            s.chars.checked_div(s.hints).unwrap_or(0),
             s.build.as_secs_f64() * 1000.0,
             s.query.as_secs_f64() * 1000.0 / s.queries.max(1) as f64,
         );

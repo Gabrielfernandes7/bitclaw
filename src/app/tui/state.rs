@@ -53,7 +53,7 @@ pub(super) struct AppState {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Decision {
     // Não havia decisão pendente: a tecla segue o caminho normal.
-    NoDecision,
+    Pass,
     // A resposta foi enviada (aprovar ou recusar).
     Replied,
     // Ctrl+C: recusou e pediu para cancelar o turno.
@@ -305,8 +305,8 @@ impl AppState {
     // teclas são engolidas e a decisão continua pendente.
     pub(super) fn approval_key(&mut self, key: KeyEvent) -> Decision {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-        let Some(work) = self.work.as_mut() else { return Decision::NoDecision };
-        let Some(reply) = work.approval.take() else { return Decision::NoDecision };
+        let Some(work) = self.work.as_mut() else { return Decision::Pass };
+        let Some(reply) = work.approval.take() else { return Decision::Pass };
         match key.code {
             KeyCode::Char('s' | 'S' | 'y' | 'Y') if !ctrl => {
                 let _ = reply.send(true);
@@ -420,7 +420,7 @@ impl AppState {
             KeyCode::Up if shift => self.transcript.scroll(1, height),
             KeyCode::Down if shift => self.transcript.scroll(-1, height),
             KeyCode::Home if ctrl => self.transcript.scroll(isize::MAX / 2, height),
-            KeyCode::End if ctrl => self.transcript.to_end(),
+            KeyCode::End if ctrl => self.transcript.scroll_to_end(),
             KeyCode::Char('o') if ctrl => {
                 self.transcript.toggle_last();
             }
@@ -566,7 +566,7 @@ mod tests {
     #[test]
     fn without_a_decision_the_key_is_not_consumed() {
         let mut st = state();
-        assert_eq!(st.approval_key(key(KeyCode::Char('s'))), Decision::NoDecision);
+        assert_eq!(st.approval_key(key(KeyCode::Char('s'))), Decision::Pass);
     }
 
     #[test]
@@ -574,7 +574,7 @@ mod tests {
         let mut st = state();
         st.picker = Some(Picker { query: String::new(), index: 0, by_name: false });
         for c in "rev".chars() {
-            assert_eq!(st.picker_key(key(KeyCode::Char(c))).unwrap(), false);
+            assert!(!st.picker_key(key(KeyCode::Char(c))).unwrap());
         }
         assert_eq!(st.picker.as_ref().unwrap().query, "rev");
         st.picker_key(key(KeyCode::Backspace)).unwrap();
@@ -605,7 +605,7 @@ mod tests {
         let lines: Vec<Line<'static>> = (0..80).map(|n| Line::from(format!("linha {n:02}"))).collect();
         st.transcript.push(lines);
         st.transcript.layout(40);
-        st.transcript.to_end();
+        st.transcript.scroll_to_end();
         let at_end = line_text(&st.transcript.visible(10)[0]);
 
         assert!(st.scroll_key(key(KeyCode::PageUp)));

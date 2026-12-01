@@ -56,11 +56,11 @@ pub fn map(ms: u128) -> Vec<Vec<char>> {
         }
     }
     // Braços erguidos, das pinças até as mãos que seguram o coração.
-    for r in 1..=5 {
+    for (r, row) in m.iter_mut().enumerate().skip(1).take(5) {
         // A mão (duas linhas, dois pixels de largura) fecha em volta do coração; o braço é fino.
         let cols: &[usize] = if r <= 2 { &[1, 2, 11, 12] } else { &[2, 11] };
         for &c in cols {
-            m[r][c] = 'Y';
+            row[c] = 'Y';
         }
     }
     let (heart, x0, y0): (&[&str], usize, usize) =

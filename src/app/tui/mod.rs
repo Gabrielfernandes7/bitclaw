@@ -116,7 +116,7 @@ where
         let effort = Arc::clone(&settings.effort);
         let options = Arc::clone(&settings.options);
         thread::spawn(move || {
-            worker(make_session, make_model, auto_yes, command_rx, event_tx, cancel, active, effort, options)
+            worker(make_session, make_model, auto_yes, command_rx, event_tx, worker::Shared { cancel, active, effort, options })
         });
     }
 

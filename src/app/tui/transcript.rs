@@ -260,7 +260,7 @@ impl Transcript {
         self.scroll_back = (back.max(0) as usize).min(self.max_back(height));
     }
 
-    pub(super) fn to_end(&mut self) {
+    pub(super) fn scroll_to_end(&mut self) {
         self.scroll_back = 0;
     }
 
@@ -357,7 +357,7 @@ mod tests {
         assert_eq!(text(&t.visible(3)[0]), "linha 0");
         t.push(vec![Line::from("nova")]);
         assert_eq!(text(&t.visible(3)[0]), "linha 0", "quem lê lá em cima não é arrastado");
-        t.to_end();
+        t.scroll_to_end();
         assert_eq!(text(t.visible(3).last().unwrap()), "nova");
         t.scroll(-5, 3);
         assert_eq!(t.scroll_back, 0);

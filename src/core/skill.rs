@@ -304,11 +304,10 @@ fn page(text: &str, offset: usize) -> Result<String, String> {
     while !text.is_char_boundary(end) {
         end -= 1;
     }
-    if end < text.len() {
-        if let Some(nl) = text[start..end].rfind('\n').filter(|&n| n > MAX_READ_BYTES / 2) {
+    if end < text.len()
+        && let Some(nl) = text[start..end].rfind('\n').filter(|&n| n > MAX_READ_BYTES / 2) {
             end = start + nl + 1;
         }
-    }
     let mut out = text[start..end].to_string();
     if end < text.len() {
         out.push_str(&format!(

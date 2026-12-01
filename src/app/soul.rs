@@ -76,8 +76,7 @@ pub fn render(a: &Answers) -> String {
 impl Answers {
     // As respostas brutas das cinco perguntas, na ordem de `PROMPTS`, para o mesmo resultado nas duas telas.
     pub fn from_raw(raw: &[String]) -> Answers {
-        let mut a = Answers::default();
-        a.name = clean(&raw[0]);
+        let mut a = Answers { name: clean(&raw[0]), ..Answers::default() };
         if !clean(&raw[1]).is_empty() {
             a.language = clean(&raw[1]);
         }
