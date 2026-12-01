@@ -66,4 +66,16 @@ impl TurnHook for FileClaims {
     fn after_turn(&self, report: &TurnReport) -> Vec<String> {
         warnings(report)
     }
+
+    // O texto afirma algo que as ações não confirmam: o modelo recebe o problema e responde de novo, uma vez.
+    fn correction(&self, report: &TurnReport) -> Option<String> {
+        let problems = warnings(report);
+        if problems.is_empty() {
+            return None;
+        }
+        Some(format!(
+            "Sua resposta afirma coisas que as ações deste turno não confirmam:\n- {}\nConfira com as ferramentas e responda de novo, dizendo só o que foi feito de fato.",
+            problems.join("\n- ")
+        ))
+    }
 }

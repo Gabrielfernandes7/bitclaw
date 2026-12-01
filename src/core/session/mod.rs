@@ -18,6 +18,25 @@ use std::path::{Path, PathBuf};
 
 mod builder;
 mod skill_prompt;
+// Junta a rodada original e a repetida depois de uma correção: as ações das duas, a resposta final da
+// segunda, e as medidas somadas.
+fn join_runs(first: TurnReport, mut second: TurnReport) -> TurnReport {
+    let mut actions = first.actions;
+    actions.append(&mut second.actions);
+    second.actions = actions;
+    let mut trims = first.trims;
+    trims.append(&mut second.trims);
+    second.trims = trims;
+    let mut warnings = first.warnings;
+    warnings.append(&mut second.warnings);
+    second.warnings = warnings;
+    let mut stats = first.stats;
+    stats.absorb(&second.stats);
+    stats.corrections += 1;
+    second.stats = stats;
+    second
+}
+
 #[cfg(test)]
 mod tests;
 
@@ -94,6 +113,23 @@ impl Session {
     //
     // Se o turno falhar (ex.: o provedor do modelo está fora), o histórico volta ao estado anterior.
     // Assim, a tarefa que falhou não fica pendente e não é reenviada junto com a próxima.
+    // Uma rodada do laço (modelo, ferramentas, modelo) sobre o histórico atual, com os eventos da memória.
+    fn run_once(&mut self, progress: &dyn Progress) -> (Result<TurnReport, Error>, Vec<Event>) {
+        let recorder = Recorder { inner: progress, registry: &self.registry, events: RefCell::new(Vec::new()) };
+        let result = agent::run_turn_with(
+            self.model.as_ref(),
+            &self.registry,
+            &self.root,
+            &mut self.messages,
+            self.approver.as_ref(),
+            &mut self.ctx,
+            &recorder,
+            self.limits,
+            self.verifier.as_deref(),
+        );
+        (result, recorder.events.into_inner())
+    }
+
     pub fn submit(&mut self, input: &str, progress: &dyn Progress) -> Result<TurnReport, Error> {
         self.apply_skills();
         // Cópia do histórico: o `trim` pode remover mensagens antigas durante o turno,
@@ -120,19 +156,21 @@ impl Session {
                 return Err(e);
             }
         };
-        let recorder = Recorder { inner: progress, registry: &self.registry, events: RefCell::new(Vec::new()) };
-        let result = agent::run_turn_with(
-            self.model.as_ref(),
-            &self.registry,
-            &self.root,
-            &mut self.messages,
-            self.approver.as_ref(),
-            &mut self.ctx,
-            &recorder,
-            self.limits,
-            self.verifier.as_deref(),
-        );
-        let events = recorder.events.into_inner();
+        let (first, mut events) = self.run_once(progress);
+        // Se um gancho pede correção (ex.: o texto afirma o que as ações não fazem), o modelo recebe o
+        // problema e o turno roda de novo, uma vez. As duas rodadas formam um só relatório.
+        let result = match first {
+            Ok(first) => match self.hooks.iter().find_map(|h| h.correction(&first)) {
+                Some(nudge) => {
+                    self.messages.push(json!({"role": "user", "content": nudge}));
+                    let (second, more) = self.run_once(progress);
+                    events.extend(more);
+                    second.map(|second| join_runs(first, second))
+                }
+                None => Ok(first),
+            },
+            Err(e) => Err(e),
+        };
         match &result {
             Ok(report) => self.memory.record_turn(&events, report.error.as_deref()),
             Err(e) if events.is_empty() => self.memory.record_turn(&events, Some(&e.to_string())),

@@ -501,3 +501,30 @@ fn hook_warnings_land_in_the_report() {
     let report = s.submit("x", &Silent).unwrap();
     assert_eq!(report.warnings, vec!["gancho viu: oi"]);
 }
+
+// O texto diz que criou um arquivo sem nenhuma ação: o gancho pede correção, o modelo cria de fato, e o
+// relatório junta as duas rodadas.
+#[test]
+fn a_false_claim_is_corrected_once_and_the_report_joins_both_rounds() {
+    let dir = tempdir("correcao");
+    let model = scripted(vec![
+        json!({"role": "assistant", "content": "Pronto, criei o arquivo que você pediu."}),
+        json!({"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "create_file", "arguments": {"path": "nota.txt", "content": "oi"}}}]}),
+        json!({"role": "assistant", "content": "Criei nota.txt de verdade."}),
+    ]);
+    let tools = crate::toolkit::registry_from_names(&["create_file"]).unwrap();
+    let mut s = Session::builder(&config(""))
+        .model(model)
+        .approver(Box::new(AutoApprover))
+        .tools(tools)
+        .hook(Box::new(crate::toolkit::claims::FileClaims))
+        .root(&dir)
+        .build()
+        .unwrap();
+    let report = s.submit("crie nota.txt", &Silent).unwrap();
+    assert!(dir.join("nota.txt").exists(), "a correção fez o modelo criar o arquivo");
+    assert_eq!(report.stats.corrections, 1, "uma correção por tarefa");
+    assert_eq!(report.actions.iter().filter(|a| a.name == "create_file").count(), 1, "a ação da rodada corrigida entra no relatório");
+    assert!(report.warnings.is_empty(), "depois da correção, nada a avisar: {:?}", report.warnings);
+    assert_eq!(report.text, "Criei nota.txt de verdade.");
+}

@@ -87,6 +87,32 @@ pub struct TurnStats {
     pub retrieval_chars: usize,
     pub skills_attached: usize,
     pub memory_chars: usize,
+    // Vezes que o gancho pediu uma correção e o turno rodou de novo (no máximo uma por tarefa).
+    pub corrections: usize,
+}
+
+impl TurnStats {
+    // Soma as medidas de outra rodada do mesmo turno (a repetição após uma correção).
+    pub fn absorb(&mut self, other: &TurnStats) {
+        self.model_calls += other.model_calls;
+        self.prompt_tokens += other.prompt_tokens;
+        self.output_tokens += other.output_tokens;
+        self.peak_prompt_tokens = self.peak_prompt_tokens.max(other.peak_prompt_tokens);
+        self.model_time += other.model_time;
+        self.elapsed += other.elapsed;
+        self.tool_calls += other.tool_calls;
+        self.suppressed += other.suppressed;
+        self.blocked += other.blocked;
+        self.from_text += other.from_text;
+        self.repaired += other.repaired;
+        self.empty_retries += other.empty_retries;
+        self.arg_errors += other.arg_errors;
+        self.unknown_tools += other.unknown_tools;
+        self.tool_errors += other.tool_errors;
+        self.verify_failures += other.verify_failures;
+        self.deduplicated += other.deduplicated;
+        self.corrections += other.corrections;
+    }
 }
 
 impl TurnStats {

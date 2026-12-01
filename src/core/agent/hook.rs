@@ -6,4 +6,10 @@ use super::report::TurnReport;
 // "remoção": quem sabe (ex.: `toolkit::claims`) se liga aqui. Um gancho só avisa, nunca bloqueia.
 pub trait TurnHook {
     fn after_turn(&self, report: &TurnReport) -> Vec<String>;
+
+    // Se o turno pede uma correção, devolve a mensagem que o modelo recebe antes de tentar de novo. A
+    // sessão faz isso no máximo uma vez por tarefa. Padrão: nenhuma correção.
+    fn correction(&self, _report: &TurnReport) -> Option<String> {
+        None
+    }
 }
