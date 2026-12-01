@@ -1,6 +1,7 @@
 //! Entrada do usuário: teclas, painéis e comandos com `/`.
 
 use super::*;
+use super::state::Decision;
 
 impl App {
 
@@ -70,29 +71,14 @@ impl App {
             return Ok(false);
         }
 
-        // Decisão pendente: só as teclas de resposta valem.
-        if let Some(work) = &mut self.work
-            && let Some(reply) = work.approval.take()
-        {
-            match key.code {
-                KeyCode::Char('s' | 'S' | 'y' | 'Y') if !ctrl => {
-                    let _ = reply.send(true);
-                }
-                KeyCode::Char('a' | 'A') if !ctrl && work.approval_batchable => {
-                    work.approve_all = true;
-                    let _ = reply.send(true);
-                }
-                KeyCode::Char('c') if ctrl => {
-                    work.cancelling = true;
-                    self.cancel.store(true, Ordering::Relaxed);
-                    let _ = reply.send(false);
-                }
-                KeyCode::Char('n' | 'N') | KeyCode::Esc | KeyCode::Enter => {
-                    let _ = reply.send(false);
-                }
-                _ => work.approval = Some(reply),
+        // Decisão pendente: só as teclas de resposta valem (ver `AppState::approval_key`).
+        match self.approval_key(key) {
+            Decision::Cancelled => {
+                self.cancel.store(true, Ordering::Relaxed);
+                return Ok(false);
             }
-            return Ok(false);
+            Decision::Replied | Decision::Held => return Ok(false),
+            Decision::NoDecision => {}
         }
 
         // Painel de skills aberto: ele recebe todas as teclas, inclusive ↑/↓ (que, sem isso, iam para o histórico do editor).

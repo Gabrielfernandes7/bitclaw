@@ -49,6 +49,19 @@ pub(super) struct AppState {
     pub(super) focused: Option<bool>,
 }
 
+// O que uma tecla fez numa decisão pendente.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Decision {
+    // Não havia decisão pendente: a tecla segue o caminho normal.
+    NoDecision,
+    // A resposta foi enviada (aprovar ou recusar).
+    Replied,
+    // Ctrl+C: recusou e pediu para cancelar o turno.
+    Cancelled,
+    // Tecla que não responde: a decisão continua pendente.
+    Held,
+}
+
 impl AppState {
     // Estado inicial da interface, logo depois de abrir. `mood` é o número do mascote da abertura.
     pub(super) fn new(settings: Settings, mood: brand::Mood) -> Self {
@@ -287,6 +300,39 @@ impl AppState {
     }
 
     // Teclas do painel de skills. Devolve `true` para sair (o painel nunca sai do programa).
+    // Teclas de uma decisão pendente (executar um script, alterar um arquivo). `s` aprova; `a` aprova o resto do
+    // turno quando a decisão permite; `n`, Esc e Enter recusam; Ctrl+C recusa e marca o turno para cancelar. Outras
+    // teclas são engolidas e a decisão continua pendente.
+    pub(super) fn approval_key(&mut self, key: KeyEvent) -> Decision {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let Some(work) = self.work.as_mut() else { return Decision::NoDecision };
+        let Some(reply) = work.approval.take() else { return Decision::NoDecision };
+        match key.code {
+            KeyCode::Char('s' | 'S' | 'y' | 'Y') if !ctrl => {
+                let _ = reply.send(true);
+                Decision::Replied
+            }
+            KeyCode::Char('a' | 'A') if !ctrl && work.approval_batchable => {
+                work.approve_all = true;
+                let _ = reply.send(true);
+                Decision::Replied
+            }
+            KeyCode::Char('c') if ctrl => {
+                work.cancelling = true;
+                let _ = reply.send(false);
+                Decision::Cancelled
+            }
+            KeyCode::Char('n' | 'N') | KeyCode::Esc | KeyCode::Enter => {
+                let _ = reply.send(false);
+                Decision::Replied
+            }
+            _ => {
+                work.approval = Some(reply);
+                Decision::Held
+            }
+        }
+    }
+
     pub(super) fn picker_key(&mut self, key: KeyEvent) -> io::Result<bool> {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let Some(p) = self.picker.as_ref() else { return Ok(false) };
@@ -425,6 +471,7 @@ impl AppState {
 mod tests {
     use super::*;
     use crate::app::tui::tests::settings;
+    use bitclaw::skills::Skill;
 
     // Estado de teste: sem terminal, sem threads. Tudo o que estes testes exercitam é o modelo.
     fn state() -> AppState {
@@ -454,5 +501,124 @@ mod tests {
         st.editor.insert_str("/model");
         st.work = Some(Work::new("pensando"));
         assert!(st.menu_matches().is_empty());
+    }
+
+    // --- roteiros de teclas: uma sequência de teclas e o que o estado guarda no fim ---
+
+    fn key(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::NONE)
+    }
+
+    fn ctrl(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::CONTROL)
+    }
+
+    // Um turno com uma decisão pendente. `batchable` diz se `a` pode aprovar o resto do turno.
+    fn pending(batchable: bool) -> (AppState, std::sync::mpsc::Receiver<bool>) {
+        let mut st = state();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut w = Work::new("executando create_file a.txt");
+        w.approval = Some(tx);
+        w.approval_batchable = batchable;
+        st.work = Some(w);
+        (st, rx)
+    }
+
+    #[test]
+    fn approving_with_s_sends_yes_and_clears_the_decision() {
+        let (mut st, rx) = pending(true);
+        assert_eq!(st.approval_key(key(KeyCode::Char('s'))), Decision::Replied);
+        assert_eq!(rx.try_recv(), Ok(true));
+        assert!(st.work.as_ref().unwrap().approval.is_none());
+    }
+
+    #[test]
+    fn other_keys_keep_the_decision_pending() {
+        let (mut st, rx) = pending(true);
+        assert_eq!(st.approval_key(key(KeyCode::Char('x'))), Decision::Held);
+        assert!(st.work.as_ref().unwrap().approval.is_some(), "a decisão continua pendente");
+        assert!(rx.try_recv().is_err(), "nada foi enviado");
+        assert_eq!(st.approval_key(key(KeyCode::Char('n'))), Decision::Replied);
+        assert_eq!(rx.try_recv(), Ok(false));
+    }
+
+    #[test]
+    fn a_approves_the_rest_of_the_turn_only_when_allowed() {
+        let (mut st, rx) = pending(true);
+        assert_eq!(st.approval_key(key(KeyCode::Char('a'))), Decision::Replied);
+        assert_eq!(rx.try_recv(), Ok(true));
+        assert!(st.work.as_ref().unwrap().approve_all, "as próximas edições passam");
+
+        let (mut st, rx) = pending(false);
+        assert_eq!(st.approval_key(key(KeyCode::Char('a'))), Decision::Held, "script e remoção não entram no lote");
+        assert!(rx.try_recv().is_err());
+        assert!(!st.work.as_ref().unwrap().approve_all);
+    }
+
+    #[test]
+    fn ctrl_c_refuses_and_asks_the_turn_to_cancel() {
+        let (mut st, rx) = pending(true);
+        assert_eq!(st.approval_key(ctrl(KeyCode::Char('c'))), Decision::Cancelled);
+        assert_eq!(rx.try_recv(), Ok(false));
+        assert!(st.work.as_ref().unwrap().cancelling);
+    }
+
+    #[test]
+    fn without_a_decision_the_key_is_not_consumed() {
+        let mut st = state();
+        assert_eq!(st.approval_key(key(KeyCode::Char('s'))), Decision::NoDecision);
+    }
+
+    #[test]
+    fn the_picker_filters_as_you_type_and_closes_on_escape() {
+        let mut st = state();
+        st.picker = Some(Picker { query: String::new(), index: 0, by_name: false });
+        for c in "rev".chars() {
+            assert_eq!(st.picker_key(key(KeyCode::Char(c))).unwrap(), false);
+        }
+        assert_eq!(st.picker.as_ref().unwrap().query, "rev");
+        st.picker_key(key(KeyCode::Backspace)).unwrap();
+        assert_eq!(st.picker.as_ref().unwrap().query, "re");
+        st.picker_key(key(KeyCode::Esc)).unwrap();
+        assert!(st.picker.is_none());
+    }
+
+    #[test]
+    fn space_switches_the_selected_skill_off_and_back_on() {
+        let mut st = state();
+        st.settings.skills = vec![Skill { name: "revisar".into(), description: String::new(), dir: Default::default(), body: String::new(), files: vec![], builtin: false }];
+        st.picker = Some(Picker { query: String::new(), index: 0, by_name: false });
+        st.picker_key(key(KeyCode::Char(' '))).unwrap();
+        assert!(st.settings.skills_off.lock().unwrap().contains("revisar"));
+        st.picker_key(key(KeyCode::Char(' '))).unwrap();
+        assert!(!st.settings.skills_off.lock().unwrap().contains("revisar"));
+    }
+
+    fn line_text(line: &Line<'_>) -> String {
+        line.spans.iter().map(|s| s.content.as_ref()).collect()
+    }
+
+    #[test]
+    fn page_up_reads_older_lines_and_ctrl_end_goes_back_to_the_end() {
+        let mut st = state();
+        st.chat_area = Rect::new(0, 0, 40, 10);
+        let lines: Vec<Line<'static>> = (0..80).map(|n| Line::from(format!("linha {n:02}"))).collect();
+        st.transcript.push(lines);
+        st.transcript.layout(40);
+        st.transcript.to_end();
+        let at_end = line_text(&st.transcript.visible(10)[0]);
+
+        assert!(st.scroll_key(key(KeyCode::PageUp)));
+        let up = line_text(&st.transcript.visible(10)[0]);
+        assert_ne!(up, at_end, "PageUp mostra linhas mais antigas");
+
+        assert!(st.scroll_key(ctrl(KeyCode::End)));
+        assert_eq!(line_text(&st.transcript.visible(10)[0]), at_end, "Ctrl+End volta ao fim");
+    }
+
+    #[test]
+    fn keys_that_are_not_scroll_keys_pass_through() {
+        let mut st = state();
+        assert!(!st.scroll_key(key(KeyCode::Char('a'))));
     }
 }
