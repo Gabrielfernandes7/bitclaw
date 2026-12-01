@@ -1,7 +1,7 @@
 //! Teste de fronteira: a regra de dependência de `docs/ARCHITECTURE.md`, verificada no código-fonte.
 //!
 //! O core não conhece ninguém; adaptadores e toolkit só conhecem o core. Os testes de cada módulo
-//! (`tests.rs` e blocos `#[cfg(test)]`) ficam de fora: eles podem montar um agente completo.
+//! (`tests.rs`, a pasta `tests/` e blocos `#[cfg(test)]`) ficam de fora: eles podem montar um agente completo.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,8 +9,11 @@ use std::path::{Path, PathBuf};
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).unwrap().flatten() {
         let path = entry.path();
+        // Módulos de teste (`tests.rs` ou a pasta `tests/`, declarados com `#[cfg(test)]`) ficam de fora.
         if path.is_dir() {
-            rust_files(&path, out);
+            if path.file_name().is_some_and(|n| n != "tests") {
+                rust_files(&path, out);
+            }
         } else if path.extension().is_some_and(|e| e == "rs") && path.file_name().is_some_and(|n| n != "tests.rs") {
             out.push(path);
         }
