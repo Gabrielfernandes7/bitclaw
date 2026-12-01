@@ -32,11 +32,11 @@ use self::commands::{ARG_COMMANDS, COMMANDS, Cmd, ModelAction, Setting, parse_co
 use self::history::History;
 pub use self::types::{ModelFactory, Settings};
 use self::types::{Next, Work};
-use self::state::AppState;
+use self::state::{AppState, SkillJob};
 use self::mention::Mention;
 use self::view::*;
 use self::worker::{Command, UiEvent, worker};
-use self::theme::{GRAY, RED, YELLOW, bold, fg, palette};
+use self::theme::{GRAY, YELLOW, bold, fg, palette};
 use bitclaw::models::{ModelInfo, Reasoning};
 use bitclaw::context::Usage;
 use bitclaw::session::Session;
@@ -56,7 +56,7 @@ use ratatui::text::{Line, Span};
 use ratatui_textarea::TextArea;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{self, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -76,10 +76,8 @@ fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 struct App {
     terminal: DefaultTerminal,
     commands: Sender<Command>,
-    events: Receiver<UiEvent>,
     cancel: Arc<AtomicBool>,
     // `/skill install`: o download em andamento (numa thread) e a skill baixada que espera `yes` ou `no`.
-    skill_job: Option<Receiver<Result<Staged, String>>>,
     // Protocolo gráfico do terminal para o mascote (iTerm2, Kitty, Sixel). None = fallback textual.
     graphics: Option<brand::Graphics>,
     mascot_proto: Option<ratatui_image::protocol::Protocol>,
@@ -142,12 +140,10 @@ where
     let mut app = App {
         terminal,
         commands,
-        events,
         cancel,
-        skill_job: None,
         graphics,
         mascot_proto: initial_proto,
-        state: AppState::new(settings, initial_mood),
+        state: AppState::new(settings, initial_mood, events),
     };
     let result = app.event_loop();
 
@@ -220,7 +216,7 @@ impl App {
             if self.flash.as_ref().is_some_and(|(at, _)| at.elapsed() >= FLASH) {
                 self.flash = None;
             }
-            let busy = self.work.is_some() || self.flash.is_some() || self.play.is_some() || self.skill_job.is_some();
+            let busy = self.work.is_some() || self.flash.is_some() || self.play.is_some() || !matches!(self.skill_job, SkillJob::Idle);
             if !(dirty || busy || was_busy) {
                 if self.wait_and_handle(IDLE_POLL, &mut dirty)? {
                     return Ok(());
@@ -276,6 +272,18 @@ impl App {
         for command in std::mem::take(&mut self.state.outbox.commands) {
             let _ = self.commands.send(command);
         }
+        // O download pedido pela interface começa aqui: a thread é da `App`, o estado só guarda o canal.
+        let job = std::mem::replace(&mut self.state.skill_job, SkillJob::Idle);
+        self.state.skill_job = match job {
+            SkillJob::Queued(spec) => {
+                let (tx, rx) = mpsc::channel();
+                thread::spawn(move || {
+                    let _ = tx.send(skill_install::stage(&spec));
+                });
+                SkillJob::Running(rx)
+            }
+            other => other,
+        };
     }
 
     // Espera até `wait` por uma tecla, mouse, redimensionamento ou evento do agente; marca `dirty` se algo chegou.
@@ -361,127 +369,6 @@ impl App {
         self.print(vec![note("contexto limpo; o prompt do sistema foi mantido."), Line::default()])
     }
 
-    // Aplica os eventos que o agente mandou.
-    // Devolve se algum evento foi aplicado (a tela precisa ser redesenhada).
-    fn drain_events(&mut self) -> Result<bool, String> {
-        let mut any = false;
-        loop {
-            let event = match self.events.try_recv() {
-                Ok(e) => e,
-                Err(TryRecvError::Empty) => return Ok(any),
-                Err(TryRecvError::Disconnected) => return Err("o agente parou inesperadamente".into()),
-            };
-            any = true;
-            // Um bloco de passos fecha quando chega algo que não é mais um passo da mesma sequência.
-            if !matches!(event, UiEvent::Activity(_) | UiEvent::Chunk { .. } | UiEvent::Usage(_) | UiEvent::Step { .. }) {
-                self.flush_group()?;
-            }
-            match event {
-                UiEvent::Activity(a) => {
-                    if let Some(w) = &mut self.work {
-                        // A fase mudou: o que estava sendo gerado ao vivo já foi para a conversa ou acabou.
-                        w.thinking.clear();
-                        w.answer.clear();
-                        w.gen_since = None;
-                        w.gen_chars = 0;
-                        if !w.cancelling {
-                            w.set_activity(a);
-                        }
-                    }
-                }
-                UiEvent::Chunk { thinking, text } => {
-                    if let Some(w) = &mut self.work {
-                        w.gen_since.get_or_insert_with(Instant::now);
-                        w.gen_chars += text.chars().count();
-                        if thinking { w.thinking.push_str(&text) } else { w.answer.push_str(&text) }
-                    }
-                }
-                UiEvent::Usage(u) => self.usage = Some(u),
-                UiEvent::Reasoning(text) => {
-                    self.print_reasoning(&text).map_err(|e| e.to_string())?;
-                }
-                UiEvent::Tokens { prompt, output } => {
-                    let sum = prompt.unwrap_or(0) + output.unwrap_or(0);
-                    if let Some(w) = &mut self.work {
-                        w.tokens += sum;
-                    }
-                    self.stats.tokens += sum;
-                    if prompt.is_some() || output.is_some() {
-                        let text = format!(
-                            "↳ tokens: {} de entrada · {} de saída",
-                            prompt.map_or("—".to_string(), |t| t.to_string()),
-                            output.map_or("—".to_string(), |t| t.to_string()),
-                        );
-                        self.print(vec![note(&text)]).map_err(|e| e.to_string())?;
-                    }
-                }
-                UiEvent::Step { name, args, result } => {
-                    if let Some(w) = &mut self.work {
-                        w.steps += 1;
-                    }
-                    self.stats.steps += 1;
-                    match &mut self.group {
-                        Some(g) if g.is(&name) => g.push(args, result),
-                        _ => {
-                            self.flush_group()?;
-                            let mut g = steps::Group::new(&name);
-                            g.push(args, result);
-                            self.group = Some(g);
-                        }
-                    }
-                }
-                UiEvent::Approval { preview, reply, runs } => {
-                    self.print_preview(&preview, runs).map_err(|e| e.to_string())?;
-                    let batchable = !runs && preview.kind == bitclaw::tools::PreviewKind::Change;
-                    match &mut self.work {
-                        // `a` já foi dito neste turno: a edição passa, e a prévia acima mostra o que foi aplicado.
-                        Some(w) if w.approve_all && batchable => {
-                            let _ = reply.send(true);
-                        }
-                        Some(w) => {
-                            w.approval = Some(reply);
-                            w.approval_runs = runs;
-                            w.approval_batchable = batchable;
-                            self.alert(if runs { "BitClaw: um script espera aprovação" } else { "BitClaw: uma alteração espera aprovação" });
-                        }
-                        None => {
-                            let _ = reply.send(false);
-                        }
-                    }
-                }
-                UiEvent::Done { result, usage } => {
-                    self.usage = Some(usage);
-                    self.work = None;
-                    self.alert(if result.is_ok() { "BitClaw: tarefa concluída" } else { "BitClaw: a tarefa parou com erro" });
-                    match result {
-                        Ok(report) => self.print_report(&report),
-                        Err(e) => self.print(vec![
-                            Line::from(Span::styled(format!("  erro: {e}"), fg(RED))),
-                            Line::default(),
-                        ]),
-                    }
-                    .map_err(|e| e.to_string())?;
-                }
-                UiEvent::Notice(text) => {
-                    self.print(vec![note(&text), Line::default()]).map_err(|e| e.to_string())?;
-                }
-                UiEvent::Notes(texts) => {
-                    let mut lines: Vec<Line<'static>> = texts.iter().map(|t| note(t)).collect();
-                    lines.push(Line::default());
-                    self.print(lines).map_err(|e| e.to_string())?;
-                }
-                UiEvent::InitDone(result) => {
-                    self.work = None;
-                    let text = match result {
-                        Ok(message) => message,
-                        Err(e) => format!("erro: {e}"),
-                    };
-                    self.print(vec![note(&text), Line::default()]).map_err(|e| e.to_string())?;
-                }
-                UiEvent::Fatal(e) => return Err(e),
-            }
-        }
-    }
 }
 
 #[cfg(test)]

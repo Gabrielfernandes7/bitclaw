@@ -8,6 +8,15 @@ use super::theme::*;
 use bitclaw::agent::{INTERRUPTED, TurnReport};
 use bitclaw::tools::Preview;
 
+// O download de uma skill (`/skill install`). A `App` cria a thread: o estado só diz o que pediu.
+pub(super) enum SkillJob {
+    Idle,
+    // Pedido, ainda sem thread: a `App` o inicia na próxima passagem.
+    Queued(skill_install::Spec),
+    // Em andamento: o resultado chega por este canal.
+    Running(std::sync::mpsc::Receiver<Result<skill_install::Staged, String>>),
+}
+
 // O que o estado pede à execução (`App`): comandos para o worker e a flag de cancelamento. A `App` esvazia
 // a fila depois de cada evento. O cancelamento sai primeiro: `submit` o desliga antes de mandar a tarefa.
 #[derive(Default)]
@@ -17,6 +26,10 @@ pub(super) struct Outbox {
 }
 
 pub(super) struct AppState {
+    // Eventos do worker (o turno, os passos, as aprovações), lidos a cada passagem do laço.
+    pub(super) events: std::sync::mpsc::Receiver<UiEvent>,
+    // Download de skill em andamento, na fila ou nenhum.
+    pub(super) skill_job: SkillJob,
     // Pedidos à execução: ver `Outbox`.
     pub(super) outbox: Outbox,
     // Largura da tela, para quebrar o texto que vai para a conversa. A `App` a atualiza antes de cada desenho.
@@ -88,8 +101,10 @@ pub(super) enum Decision {
 
 impl AppState {
     // Estado inicial da interface, logo depois de abrir. `mood` é o número do mascote da abertura.
-    pub(super) fn new(settings: Settings, mood: brand::Mood) -> Self {
+    pub(super) fn new(settings: Settings, mood: brand::Mood, events: std::sync::mpsc::Receiver<UiEvent>) -> Self {
         AppState {
+            events,
+            skill_job: SkillJob::Idle,
             editor: new_editor(),
             work: None,
             usage: None,
@@ -821,6 +836,185 @@ impl AppState {
     pub(super) fn width(&self) -> io::Result<usize> {
         Ok(usize::from(self.width))
     }
+
+    // Aplica os eventos que o agente mandou.
+    // Devolve se algum evento foi aplicado (a tela precisa ser redesenhada).
+    pub(super) fn drain_events(&mut self) -> Result<bool, String> {
+        let mut any = false;
+        loop {
+            let event = match self.events.try_recv() {
+                Ok(e) => e,
+                Err(TryRecvError::Empty) => return Ok(any),
+                Err(TryRecvError::Disconnected) => return Err("o agente parou inesperadamente".into()),
+            };
+            any = true;
+            // Um bloco de passos fecha quando chega algo que não é mais um passo da mesma sequência.
+            if !matches!(event, UiEvent::Activity(_) | UiEvent::Chunk { .. } | UiEvent::Usage(_) | UiEvent::Step { .. }) {
+                self.flush_group()?;
+            }
+            match event {
+                UiEvent::Activity(a) => {
+                    if let Some(w) = &mut self.work {
+                        // A fase mudou: o que estava sendo gerado ao vivo já foi para a conversa ou acabou.
+                        w.thinking.clear();
+                        w.answer.clear();
+                        w.gen_since = None;
+                        w.gen_chars = 0;
+                        if !w.cancelling {
+                            w.set_activity(a);
+                        }
+                    }
+                }
+                UiEvent::Chunk { thinking, text } => {
+                    if let Some(w) = &mut self.work {
+                        w.gen_since.get_or_insert_with(Instant::now);
+                        w.gen_chars += text.chars().count();
+                        if thinking { w.thinking.push_str(&text) } else { w.answer.push_str(&text) }
+                    }
+                }
+                UiEvent::Usage(u) => self.usage = Some(u),
+                UiEvent::Reasoning(text) => {
+                    self.print_reasoning(&text).map_err(|e| e.to_string())?;
+                }
+                UiEvent::Tokens { prompt, output } => {
+                    let sum = prompt.unwrap_or(0) + output.unwrap_or(0);
+                    if let Some(w) = &mut self.work {
+                        w.tokens += sum;
+                    }
+                    self.stats.tokens += sum;
+                    if prompt.is_some() || output.is_some() {
+                        let text = format!(
+                            "↳ tokens: {} de entrada · {} de saída",
+                            prompt.map_or("—".to_string(), |t| t.to_string()),
+                            output.map_or("—".to_string(), |t| t.to_string()),
+                        );
+                        self.print(vec![note(&text)]).map_err(|e| e.to_string())?;
+                    }
+                }
+                UiEvent::Step { name, args, result } => {
+                    if let Some(w) = &mut self.work {
+                        w.steps += 1;
+                    }
+                    self.stats.steps += 1;
+                    match &mut self.group {
+                        Some(g) if g.is(&name) => g.push(args, result),
+                        _ => {
+                            self.flush_group()?;
+                            let mut g = steps::Group::new(&name);
+                            g.push(args, result);
+                            self.group = Some(g);
+                        }
+                    }
+                }
+                UiEvent::Approval { preview, reply, runs } => {
+                    self.print_preview(&preview, runs).map_err(|e| e.to_string())?;
+                    let batchable = !runs && preview.kind == bitclaw::tools::PreviewKind::Change;
+                    match &mut self.work {
+                        // `a` já foi dito neste turno: a edição passa, e a prévia acima mostra o que foi aplicado.
+                        Some(w) if w.approve_all && batchable => {
+                            let _ = reply.send(true);
+                        }
+                        Some(w) => {
+                            w.approval = Some(reply);
+                            w.approval_runs = runs;
+                            w.approval_batchable = batchable;
+                            self.alert(if runs { "BitClaw: um script espera aprovação" } else { "BitClaw: uma alteração espera aprovação" });
+                        }
+                        None => {
+                            let _ = reply.send(false);
+                        }
+                    }
+                }
+                UiEvent::Done { result, usage } => {
+                    self.usage = Some(usage);
+                    self.work = None;
+                    self.alert(if result.is_ok() { "BitClaw: tarefa concluída" } else { "BitClaw: a tarefa parou com erro" });
+                    match result {
+                        Ok(report) => self.print_report(&report),
+                        Err(e) => self.print(vec![
+                            Line::from(Span::styled(format!("  erro: {e}"), fg(RED))),
+                            Line::default(),
+                        ]),
+                    }
+                    .map_err(|e| e.to_string())?;
+                }
+                UiEvent::Notice(text) => {
+                    self.print(vec![note(&text), Line::default()]).map_err(|e| e.to_string())?;
+                }
+                UiEvent::Notes(texts) => {
+                    let mut lines: Vec<Line<'static>> = texts.iter().map(|t| note(t)).collect();
+                    lines.push(Line::default());
+                    self.print(lines).map_err(|e| e.to_string())?;
+                }
+                UiEvent::InitDone(result) => {
+                    self.work = None;
+                    let text = match result {
+                        Ok(message) => message,
+                        Err(e) => format!("erro: {e}"),
+                    };
+                    self.print(vec![note(&text), Line::default()]).map_err(|e| e.to_string())?;
+                }
+                UiEvent::Fatal(e) => return Err(e),
+            }
+        }
+    }
+
+    // Quando o download termina, mostra a prévia e guarda a skill até o usuário responder.
+    pub(super) fn poll_skill_job(&mut self) -> io::Result<()> {
+        let SkillJob::Running(rx) = &self.skill_job else { return Ok(()) };
+        let result = match rx.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => return Ok(()),
+            Err(TryRecvError::Disconnected) => Err("o download terminou sem resposta".to_string()),
+        };
+        self.skill_job = SkillJob::Idle;
+        let mut lines: Vec<Line<'static>> = match result {
+            Ok(staged) => {
+                let mut lines: Vec<Line<'static>> = skill_install::preview(&staged).iter().map(|l| note(l)).collect();
+                lines.push(Line::from(Span::styled("  /skill yes instala · /skill no descarta", bold(YELLOW))));
+                self.skill_pending = Some(staged);
+                lines
+            }
+            Err(e) => vec![Line::from(Span::styled(format!("  {e}"), fg(RED)))],
+        };
+        lines.push(Line::default());
+        self.print(lines)
+    }
+
+    // `/skill install <origem>` baixa e mostra a prévia; `/skill yes` instala; `/skill no` descarta.
+    pub(super) fn skill_command(&mut self, arg: &str) -> io::Result<()> {
+        let (sub, rest) = arg.split_once(char::is_whitespace).map_or((arg, ""), |(s, r)| (s, r.trim()));
+        let lines = match sub {
+            "install" | "instalar" => match skill_install::parse_args(rest) {
+                _ if !matches!(self.skill_job, SkillJob::Idle) => vec![note("já estou baixando uma skill; espere terminar.")],
+                Err(e) => vec![Line::from(Span::styled(format!("  {e}"), fg(YELLOW)))],
+                Ok(spec) => {
+                    self.skill_pending = None;
+                    let shown = spec.url.clone();
+                    self.skill_job = SkillJob::Queued(spec);
+                    vec![note(&format!("baixando {shown}…"))]
+                }
+            },
+            "yes" | "sim" | "y" => match self.skill_pending.take() {
+                None => vec![note("nenhuma skill esperando aprovação. Use /skill install <origem>.")],
+                Some(staged) => match skill_install::install(&staged, &self.settings.root) {
+                    Ok(dest) => vec![
+                        note(&format!("skill {} instalada em {}.", staged.skill.name, dest.display())),
+                        note("ela aparece em /skills quando o BitClaw for aberto de novo."),
+                    ],
+                    Err(e) => vec![Line::from(Span::styled(format!("  não instalei: {e}"), fg(RED)))],
+                },
+            },
+            "no" | "não" | "nao" | "n" => match self.skill_pending.take() {
+                None => vec![note("nenhuma skill esperando aprovação.")],
+                Some(staged) => vec![note(&format!("skill {} descartada; nada foi instalado.", staged.skill.name))],
+            },
+            _ => vec![note(skill_install::USAGE), note("depois: /skill yes para instalar ou /skill no para descartar.")],
+        };
+        let mut lines = lines;
+        lines.push(Line::default());
+        self.print(lines)
+    }
 }
 
 #[cfg(test)]
@@ -831,7 +1025,7 @@ mod tests {
 
     // Estado de teste: sem terminal, sem threads. Tudo o que estes testes exercitam é o modelo.
     fn state() -> AppState {
-        AppState::new(settings(false), brand::opening_mood())
+        AppState::new(settings(false), brand::opening_mood(), mpsc::channel().1)
     }
 
     #[test]
