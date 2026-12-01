@@ -2,7 +2,7 @@
 
 Sete critérios que valem para qualquer mudança no agente, no prompt, nas ferramentas ou na escolha do modelo. Para cada um: a pergunta que ele responde, como medir e **o que `scripts/eval.sh` já cobre hoje**. A lista é de intenção; a coluna "Hoje" é o que existe de fato, e as lacunas estão marcadas como lacunas.
 
-O princípio é o de sempre: o resultado se verifica **no disco**, não pelo texto do modelo, e cada tarefa roda num projeto novo.
+O princípio é o de sempre: o resultado se verifica **no disco**, não pelo texto do modelo, e cada tarefa roda num projeto novo. O projeto de exemplo fixo é o de `seed_projeto()` em `scripts/eval.sh`: um pequeno projeto Rust em que a cor está definida num lugar só e aparece também em assets, em docs e numa cópia na pasta de build, que distraem. As tarefas de navegação e edição partem sempre dele.
 
 | # | Critério | Pergunta |
 |---|---|---|
