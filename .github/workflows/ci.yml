@@ -1,5 +1,5 @@
 # Compila e roda os testes em cada push e pull request. Os testes não usam rede nem modelo
-# (ver docs/PROJETO.md), mas chamam `git` e `python3`, que os runners já têm.
+# (ver docs/AVALIACAO.md), mas chamam `git` e `python3`, que os runners já têm.
 name: CI
 
 on:

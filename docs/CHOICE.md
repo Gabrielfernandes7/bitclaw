@@ -1,6 +1,6 @@
 # Escolha: política para o histórico que excede o contexto
 
-Status: **aguardando decisão.** Nada foi implementado. Fase 3 de `PROJETO.md`.
+Status: **decidido e implementado** (opção A, em `src/core/context.rs`).
 
 ## O problema
 

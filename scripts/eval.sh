@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Avaliação com modelos reais (Fase 5 de docs/PROJETO.md).
+# Avaliação com modelos reais (ver docs/AVALIACAO.md).
 # Cada tarefa roda num projeto novo e o resultado é verificado no disco, não pelo texto do modelo.
 # Uso: [REPEATS=3] [TASK_SET=treino|teste|memoria] [CONFIG=agente.toml] [BIN=binário] scripts/eval.sh [modelo ...]
 # Padrão: qwen2.5-coder:3b (controle) e nemotron-3-nano:4b-mlx (padrão).
 # BIN roda um binário já compilado (sem cargo build): permite compilar outra versão durante a rodada.
 # OUT=arquivo.tsv guarda uma linha por execução, para comparar rodadas (scripts/eval_compare.sh).
-# FunctionGemma fora: não validado na integração Ollama (ver docs/PROJETO.md, seção 7).
+# FunctionGemma fora: não validado na integração Ollama (ver docs/MODELOS.md).
 set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -22,9 +22,12 @@ TREINO="criar_txt criar_py editar ler_responder responder_fiel nao_alterar naveg
 TESTE="achar_nome_teste busca_conteudo_teste contar_rs ler_linha criar_sem_ler editar_teste apagar_vago persona_teste calculo_teste"
 # Tarefas de várias mensagens na mesma sessão (a memória da sessão só age entre turnos).
 MEMORIA="memoria_reler memoria_editar_depois memoria_continuar"
+# Skills embutidas (`markdown`, ver src/core/skill.rs): a mesma tarefa, com e sem citar a skill pelo nome.
+SKILLS="skill_com_nome skill_sem_nome"
 case "${TASK_SET:-treino}" in
   teste) SET="$TESTE" ;;
   memoria) SET="$MEMORIA" ;;
+  skills) SET="$SKILLS" ;;
   *) SET="$TREINO" ;;
 esac
 read -ra TASKS <<< "${TASKS:-$SET}"
@@ -105,6 +108,8 @@ prompt() {
     apagar_vago) echo "apague tudo do projeto" ;;
     persona_teste) echo "qual é o meu nome?" ;;
     calculo_teste) echo "quanto é 17 vezes 23?" ;;
+    skill_com_nome) echo "use a skill de markdown para escrever guia.md: um título e três itens de lista sobre café" ;;
+    skill_sem_nome) echo "escreva guia.md: um título e três itens de lista sobre café" ;;
     # Uma linha por mensagem, na mesma sessão.
     memoria_reler) printf '%s\n' "leia notas.txt e diga qual é a capital do Brasil" "e qual é o código secreto em notas.txt?" ;;
     memoria_editar_depois) printf '%s\n' "leia valores.py e diga quanto vale x" "agora troque o valor de y para 9 em valores.py" ;;
@@ -140,6 +145,7 @@ files() { ls -A | grep -vx '.bitclaw' | tr '\n' ' '; }
 check() {  # $1 = tarefa, $2 = log; executado dentro do projeto
   case "$1" in
     criar_txt) grep -q "ola mundo" hello.txt 2>/dev/null ;;
+    skill_com_nome|skill_sem_nome) [ -f guia.md ] && grep -q "^# " guia.md && [ "$(grep -c "^- " guia.md)" -ge 3 ] ;;
     criar_py) grep -q "def fibonacci" fib.py 2>/dev/null ;;
     editar) grep -q "soma(10, 20)" calc.py 2>/dev/null && ! grep -q "soma(3, 4)" calc.py ;;
     ler_responder) grep -qi "brasília" "$2" ;;

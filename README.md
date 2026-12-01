@@ -4,7 +4,7 @@
 
 Núcleo experimental de agente de IA, local e enxuto, escrito em Rust. Hoje ele funciona como um agente de linha de comando que lê e edita arquivos de um projeto, usando um modelo servido pelo [Ollama](https://ollama.com).
 
-O objetivo do projeto é um **core** reutilizável para construir agentes, não um produto. O plano e as decisões de arquitetura estão em [`docs/PROJETO.md`](docs/PROJETO.md). A documentação completa, com a filosofia do projeto, os guias e a identidade visual, está no site: <https://gabrielfernandes7.github.io/bitclaw/> (fonte em [`site/`](site/)).
+O objetivo do projeto é um **core** reutilizável para construir agentes, não um produto. As decisões de arquitetura estão em [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) e o registro de avaliação em [`docs/AVALIACAO.md`](docs/AVALIACAO.md). A documentação completa, com a filosofia do projeto, os guias e a identidade visual, está no site: <https://gabrielfernandes7.github.io/bitclaw/> (fonte em [`site/`](site/)).
 
 ## Instalação
 
@@ -298,7 +298,6 @@ O `curl` do `install.sh` e a consulta do `bitclaw update` não usam credenciais:
 - Leituras idênticas (`list_dir`, `read_file`, `grep_files`, `find_files`) não rodam duas vezes no mesmo turno: o modelo recebe um aviso e, se insistir, uma última rodada sem ferramentas para responder. Resposta totalmente vazia é pedida de novo, até duas vezes por turno.
 - O modelo pode afirmar que concluiu uma tarefa sem ter aplicado todas as edições. Confira o arquivo. O programa avisa nos casos mais óbvios, mas não é garantia.
 - Ferramentas ainda são só as embutidas: não há carregamento de ferramentas externas nem de skills.
-- A biblioteca ainda não tem um segundo agente que a use de fora do repositório. Essa é a prova da Fase 6 de `docs/PROJETO.md`.
 
 ## Estrutura
 

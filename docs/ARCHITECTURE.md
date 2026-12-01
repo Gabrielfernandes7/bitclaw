@@ -8,7 +8,7 @@ Este documento descreve a arquitetura alvo do `src/` e o plano para chegar lá. 
 
 Não adotamos hexagonal nem clean architecture como doutrina. Ficamos só com a regra de dependência, que o projeto já pratica de forma informal (`ChatModel`, `Tool`, `Approver`, `Progress`), e a tornamos explícita e verificável.
 
-Critério de sucesso (de `docs/PROJETO.md`): alguém constrói um agente novo (LegalClaw, DevClaw…) usando só a API pública do core, sem editá-lo.
+Critério de sucesso: alguém constrói um agente novo (LegalClaw, DevClaw…) usando só a API pública do core, sem editá-lo.
 
 ## 2. Camadas
 

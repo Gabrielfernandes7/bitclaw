@@ -55,7 +55,6 @@ NAV = [
         ("dev/testes-e-releases", "Testes e releases", "site/content/dev/testes-e-releases.md"),
     ]),
     ("Projeto", [
-        ("projeto/documento", "Documento de projeto", "docs/PROJETO.md"),
         ("projeto/arquitetura-alvo", "Arquitetura alvo", "docs/ARCHITECTURE.md"),
         ("projeto/escolha-contexto", "Escolha: histórico", "docs/CHOICE.md"),
         ("projeto/avaliacao", "Avaliação", "docs/AVALIACAO.md"),

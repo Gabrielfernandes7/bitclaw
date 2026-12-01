@@ -2,7 +2,7 @@
 
 Sete critérios que valem para qualquer mudança no agente, no prompt, nas ferramentas ou na escolha do modelo. Para cada um: a pergunta que ele responde, como medir e **o que `scripts/eval.sh` já cobre hoje**. A lista é de intenção; a coluna "Hoje" é o que existe de fato, e as lacunas estão marcadas como lacunas.
 
-O princípio é o de sempre (ver `docs/PROJETO.md`, Fase 5): o resultado se verifica **no disco**, não pelo texto do modelo, e cada tarefa roda num projeto novo.
+O princípio é o de sempre: o resultado se verifica **no disco**, não pelo texto do modelo, e cada tarefa roda num projeto novo.
 
 | # | Critério | Pergunta |
 |---|---|---|
@@ -58,7 +58,7 @@ Exemplo: `grep_files` → `read_file` do trecho → `edit_file`; ou `create_file
 ## 6. Latência e memória
 
 - **Latência:** a coluna `seg` do `eval.sh` é o tempo de cada execução. Na interface, o tempo vem em `(59s · modelo 52s)`: total do turno e espera pelo modelo.
-- **Memória:** a coluna `mem` é o tamanho do modelo carregado no `ollama ps` ao fim de cada execução, e `pico` a maior entrada (em tokens) de uma chamada no turno, que é o que pesa no cache. Medição antiga, à mão: `nemotron-3-nano:4b-mlx` ocupa 5,2 GB com `num_ctx` 8192 num Mac de 16 GB (ver `docs/PROJETO.md`).
+- **Memória:** a coluna `mem` é o tamanho do modelo carregado no `ollama ps` ao fim de cada execução, e `pico` a maior entrada (em tokens) de uma chamada no turno, que é o que pesa no cache. Medição antiga, à mão: `nemotron-3-nano:4b-mlx` ocupa 5,2 GB com `num_ctx` 8192 num Mac de 16 GB.
 - **Tokens:** `tok_in` e `tok_out` somam o que o provedor contou em todas as chamadas da execução.
 - **Ao medir memória, meça com histórico cheio**, não só com o modelo carregado: é aí que a janela pesa.
 

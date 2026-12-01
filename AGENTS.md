@@ -123,7 +123,6 @@ Subcomandos `bitclaw openrouter [status|logout]`, `bitclaw update`, `bitclaw uni
 - `docs/MODELOS.md`: modelos para testar e diagnósticos
 - `docs/MEMORIA.md`: memória operacional e recuperação de conhecimento: proposta, o que foi feito por fase e as medições
 - `docs/MASCOTE.md`: mascote do BitClaw: versões e variações
-- `docs/PROJETO.md`: BitClaw — documento de projeto
 - `docs/TEST.md`: pilares do teste
 - `docs/identidade/`: SVGs da identidade visual e o script que os gera
 
@@ -135,6 +134,6 @@ Subcomandos `bitclaw openrouter [status|logout]`, `bitclaw update`, `bitclaw uni
 
 ## Scripts
 
-- `scripts/eval.sh`: avaliação com modelos reais (Fase 5 de docs/PROJETO.md). Conjuntos `treino`, `teste` e `memoria`; `OUT=` grava TSV, `BIN=` usa um binário pronto.
+- `scripts/eval.sh`: avaliação com modelos reais (ver docs/AVALIACAO.md). Conjuntos `treino`, `teste` e `memoria`; `OUT=` grava TSV, `BIN=` usa um binário pronto.
 - `scripts/eval_compare.sh`: compara duas rodadas (`antes.tsv depois.tsv`).
 - `examples/retrieval_eval.rs`: avaliação da recuperação sem modelo (`cargo run --release --example retrieval_eval`).
