@@ -2,6 +2,21 @@
 
 Registro dos modelos que o BitClaw usa hoje e dos candidatos a testar. Cada entrada separa o que foi **medido** do que foi **lido em fontes** e do que ainda é **hipótese**.
 
+## Primeiros modelos que fizeram o agente funcionar
+
+Estes foram os primeiros modelos com os quais o agente BitClaw funcionou. A ordem é a de chegada.
+
+| Ordem | Modelo | ID | Tamanho | Último `ollama list` (aprox.) |
+|---|---|---|---|---|
+| 1 | `nemotron-3-nano:4b-mlx` | 87e6cab38edd | 2.9 GB | 22/11/2026 |
+| 2 | `lfm3:latest` | f609fc0ab12a | 1.7 GB | 25/11/2026 |
+| 3 | `nemotron-3.5-bolt:e4b` | fe4af3f5907b | 7.2 GB | 27/11/2026 |
+| 4 | `qwen3.5:0.8b-mlx` | 12f40a7f8473 | 1.2 GB | 29/11/2026 |
+
+As datas são do `ollama list` (coluna *Modificado*) e foram convertidas da forma "N dias atrás" a partir de 01/12/2026, então valem como aproximação. O `Modificado` marca a última alteração no Ollama, não necessariamente o dia em que o modelo passou a funcionar.
+
+O `qwen3.5:0.8b-mlx` é o ponto de partida do `ENGINEER.md`, e o `nemotron-3-nano:4b-mlx` é o modelo atual documentado abaixo. O `deepseek-r1:7b` foi testado e reprovado (ver adiante).
+
 ## Critério de escolha
 
 - Basta o modelo ser **somente texto**. Imagem é opcional e, se existir, é um bônus.
