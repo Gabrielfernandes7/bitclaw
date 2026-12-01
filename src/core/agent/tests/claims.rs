@@ -41,7 +41,7 @@ fn tool_usage_groups_calls_by_tool_heaviest_first() {
 #[test]
 fn a_run_claimed_without_a_successful_run_is_flagged() {
     use crate::core::tool::Outcome;
-    let failed = Action { name: "run_script".into(), args: Value::Null, outcome: Outcome::Error("saiu com código 2".into()), mutates: true };
+    let failed = Action { name: "run_script".into(), args: Value::Null, outcome: Outcome::Error(crate::core::error::Error::Tool("saiu com código 2".into())), mutates: true };
     let claim = TurnReport { text: "O script foi executado. A saída é 240.".into(), actions: vec![failed], ..Default::default() };
     let w = crate::toolkit::claims::warnings(&claim);
     assert!(w.iter().any(|x| x.contains("nenhuma execução deu certo")), "{w:?}");

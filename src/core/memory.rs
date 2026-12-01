@@ -96,9 +96,14 @@ impl WorkMemory {
                         entry.read = Some((turn, e.tool.clone()));
                     }
                 }
-                Outcome::Error(msg) | Outcome::Refused(msg) => {
+                Outcome::Error(_) | Outcome::Refused(_) => {
                     let refused = matches!(e.outcome, Outcome::Refused(_));
-                    self.failures.push_back(Failure { turn, tool: e.tool.clone(), path, message: first_line(msg, MAX_FAILURE_CHARS), refused });
+                    // A mensagem sem o prefixo `ERRO:` que `Outcome::text` põe para o modelo.
+                    let message = match &e.outcome {
+                        Outcome::Error(err) => err.to_string(),
+                        Outcome::Refused(text) | Outcome::Done(text) => text.clone(),
+                    };
+                    self.failures.push_back(Failure { turn, tool: e.tool.clone(), path, message: first_line(&message, MAX_FAILURE_CHARS), refused });
                     while self.failures.len() > MAX_FAILURES {
                         self.failures.pop_front();
                     }
@@ -220,7 +225,7 @@ mod tests {
     }
 
     fn failed(tool: &str, path: &str, msg: &str) -> Event {
-        Event { tool: tool.into(), args: json!({"path": path}), outcome: Outcome::Error(msg.into()), mutates: false }
+        Event { tool: tool.into(), args: json!({"path": path}), outcome: Outcome::Error(crate::core::error::Error::Tool(msg.into())), mutates: false }
     }
 
     #[test]

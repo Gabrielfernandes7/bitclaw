@@ -110,7 +110,7 @@ fn read_file_keeps_small_files_intact() {
 fn unknown_tool_is_error() {
     let r = root("unknown");
     let out = run(&r, "make_file", json!({}));
-    assert!(matches!(out, Outcome::Error(ref e) if e.starts_with("ferramenta desconhecida: make_file")));
+    assert!(matches!(out, Outcome::Error(crate::core::error::Error::Tool(ref e)) if e.starts_with("ferramenta desconhecida: make_file")));
 }
 
 #[test]
@@ -335,7 +335,7 @@ fn find_files_by_extension_says_the_total_before_the_list() {
 #[test]
 fn find_files_needs_a_name_or_an_extension() {
     let r = color_project("find-none");
-    assert!(matches!(run(&r, "find_files", json!({})), Outcome::Error(e) if e.contains("'ext'")));
+    assert!(matches!(run(&r, "find_files", json!({})), Outcome::Error(e) if e.to_string().contains("'ext'")));
 }
 
 #[test]
@@ -364,11 +364,11 @@ fn read_file_errors_say_what_to_do_instead() {
     let r = root("read-hints");
     fs::create_dir(r.join("src")).unwrap();
     let Outcome::Error(dir) = run(&r, "read_file", json!({"path": "src"})) else { panic!() };
-    assert!(dir.contains("é uma pasta") && dir.contains("list_dir"), "{dir}");
+    assert!(dir.to_string().contains("é uma pasta") && dir.to_string().contains("list_dir"), "{dir}");
     let Outcome::Error(missing) = run(&r, "read_file", json!({"path": "novo.py"})) else { panic!() };
-    assert!(missing.contains("não existe") && missing.contains("list_dir"), "{missing}");
-    assert!(!missing.contains("create_file"), "o erro de leitura não mistura instruções de outra ferramenta: {missing}");
-    assert!(!missing.contains("Você quis dizer"), "sem nome parecido, não sugere nada: {missing}");
+    assert!(missing.to_string().contains("não existe") && missing.to_string().contains("list_dir"), "{missing}");
+    assert!(!missing.to_string().contains("create_file"), "o erro de leitura não mistura instruções de outra ferramenta: {missing}");
+    assert!(!missing.to_string().contains("Você quis dizer"), "sem nome parecido, não sugere nada: {missing}");
 }
 
 #[test]
@@ -378,11 +378,11 @@ fn read_file_suggests_the_name_with_extension() {
     fs::create_dir(r.join("docs")).unwrap();
     fs::write(r.join("docs/Guia.md"), "oi").unwrap();
     let Outcome::Error(a) = run(&r, "read_file", json!({"path": "README"})) else { panic!() };
-    assert!(a.contains("Você quis dizer: README.md?"), "{a}");
+    assert!(a.to_string().contains("Você quis dizer: README.md?"), "{a}");
     let Outcome::Error(b) = run(&r, "read_file", json!({"path": "docs/guia"})) else { panic!() };
-    assert!(b.contains("docs/Guia.md"), "{b}");
+    assert!(b.to_string().contains("docs/Guia.md"), "{b}");
     let Outcome::Error(c) = run(&r, "read_file", json!({"path": "readme"})) else { panic!() };
-    assert!(c.contains("README.md"), "{c}");
+    assert!(c.to_string().contains("README.md"), "{c}");
 }
 
 fn repair(root: &Path, args: Value) -> Option<(Value, String)> {
@@ -412,7 +412,7 @@ fn read_file_does_not_guess_between_several_files_and_lists_them() {
     fs::write(r.join("b/mod.rs"), "y").unwrap();
     assert!(repair(&r, json!({"path": "mod.rs"})).is_none());
     let Outcome::Error(e) = run(&r, "read_file", json!({"path": "mod.rs"})) else { panic!() };
-    assert!(e.contains("Arquivos do projeto com esse nome: a/mod.rs, b/mod.rs."), "{e}");
+    assert!(e.to_string().contains("Arquivos do projeto com esse nome: a/mod.rs, b/mod.rs."), "{e}");
 }
 
 #[test]
@@ -432,9 +432,9 @@ fn edit_and_delete_name_the_file_but_never_redirect() {
     fs::create_dir_all(r.join("src")).unwrap();
     fs::write(r.join("src/calc.py"), "x = 1\n").unwrap();
     let Outcome::Error(e) = run(&r, "edit_file", json!({"path": "calc.py", "old": "x = 1", "new": "x = 2"})) else { panic!() };
-    assert!(e.contains("use path \"src/calc.py\""), "{e}");
+    assert!(e.to_string().contains("use path \"src/calc.py\""), "{e}");
     let Outcome::Error(d) = run(&r, "delete_file", json!({"path": "calc.py"})) else { panic!() };
-    assert!(d.contains("src/calc.py"), "{d}");
+    assert!(d.to_string().contains("src/calc.py"), "{d}");
     assert_eq!(fs::read_to_string(r.join("src/calc.py")).unwrap(), "x = 1\n", "nada mudou");
     let registry = crate::toolkit::default_registry();
     let ctx = ToolContext::new(&r, &AutoApprover);

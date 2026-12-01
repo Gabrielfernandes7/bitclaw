@@ -21,8 +21,8 @@ pub enum Outcome {
     Done(String),
     // O usuário recusou a alteração na confirmação.
     Refused(String),
-    // A ferramenta falhou; nada foi alterado.
-    Error(String),
+    // A ferramenta falhou; nada foi alterado. A categoria diz o tipo da falha (argumento, sandbox, ferramenta…).
+    Error(crate::core::error::Error),
 }
 
 impl Outcome {
@@ -139,7 +139,7 @@ pub trait Tool {
 
 // Uma falha de ferramenta vira `Outcome::Error` com a mensagem; serve a `String` e a `Error`.
 pub(crate) fn wrap<E: std::fmt::Display>(result: Result<Outcome, E>) -> Outcome {
-    result.unwrap_or_else(|e| Outcome::Error(e.to_string()))
+    result.unwrap_or_else(|e| Outcome::Error(crate::core::error::Error::Tool(e.to_string())))
 }
 
 pub(crate) fn str_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, Error> {

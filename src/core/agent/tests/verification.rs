@@ -61,7 +61,7 @@ fn a_refusal_does_not_also_warn_that_nothing_changed() {
     };
     assert!(crate::toolkit::claims::warnings(&report).is_empty());
     let failed = TurnReport {
-        actions: vec![act("create_file", json!({"path": "a"}), Outcome::Error("x".into()), true)],
+        actions: vec![act("create_file", json!({"path": "a"}), Outcome::Error(crate::core::error::Error::Tool("x".into())), true)],
         ..Default::default()
     };
     assert!(!crate::toolkit::claims::warnings(&failed).is_empty(), "erro sem recusa continua avisando");
@@ -88,7 +88,7 @@ fn an_invented_parameter_is_refused_before_the_tool_runs() {
     let registry = crate::toolkit::default_registry();
     let out = registry.execute(&ToolContext::new(&r, &AutoApprover), "run_script", &json!({"arquivo": "x.sh"}));
     let Outcome::Error(msg) = out else { panic!("deveria recusar: {out:?}") };
-    assert!(msg.contains("faltam path") && msg.contains("arquivo"), "{msg}");
+    assert!(msg.to_string().contains("faltam path") && msg.to_string().contains("arquivo"), "{msg}");
     assert!(!r.join("x.sh").exists());
 }
 

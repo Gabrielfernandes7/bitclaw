@@ -224,7 +224,7 @@ mod receipt_tests {
             action("edit_file", Some("a.rs"), true, Outcome::Done("ok".into())),
             action("create_file", Some("b.rs"), true, Outcome::Done("ok".into())),
             action("delete_file", Some("c.rs"), true, Outcome::Refused("não".into())),
-            action("read_file", Some("x"), false, Outcome::Error("não existe".into())),
+            action("read_file", Some("x"), false, Outcome::Error(bitclaw::core::error::Error::Tool("não existe".into()))),
         ], ..Default::default() };
         report.stats.elapsed = Duration::from_millis(14_300);
         report.stats.prompt_tokens = 1_100;

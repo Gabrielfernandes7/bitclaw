@@ -271,10 +271,10 @@ pub(super) fn run_process(
     let out = process::run(command, limit, MAX_CAPTURE_BYTES, spawn_error)?;
     let output = join_output(&out.stdout, &out.stderr);
     Ok(match (out.status.code(), out.timed_out) {
-        (_, true) => Outcome::Error(format!("tempo esgotado ({} s): o processo foi interrompido\n{output}", limit.as_secs())),
+        (_, true) => Outcome::Error(Error::Tool(format!("tempo esgotado ({} s): o processo foi interrompido\n{output}", limit.as_secs()))),
         (Some(0), _) => Outcome::Done(format!("código de saída: 0\n{output}")),
-        (Some(code), _) => Outcome::Error(format!("saiu com código {code}\n{output}")),
-        (None, _) => Outcome::Error(format!("encerrado por um sinal\n{output}")),
+        (Some(code), _) => Outcome::Error(Error::Tool(format!("saiu com código {code}\n{output}"))),
+        (None, _) => Outcome::Error(Error::Tool(format!("encerrado por um sinal\n{output}"))),
     })
 }
 
@@ -381,8 +381,8 @@ mod tests {
         let root = project("fail");
         script(&root, "f.sh", "#!/bin/sh\necho antes\necho oops >&2\nexit 3\n");
         let Outcome::Error(text) = run(&root, json!({"path": "f.sh"}), &yes(), RUN_TIMEOUT) else { panic!("deveria falhar") };
-        assert!(text.starts_with("saiu com código 3\n"), "{text}");
-        assert!(text.contains("antes") && text.contains("[stderr]\noops"), "{text}");
+        assert!(text.to_string().starts_with("saiu com código 3\n"), "{text}");
+        assert!(text.to_string().contains("antes") && text.to_string().contains("[stderr]\noops"), "{text}");
     }
 
     #[test]
@@ -391,7 +391,7 @@ mod tests {
         script(&root, "s.sh", "#!/bin/sh\nsleep 30 &\nsleep 30\n");
         let started = Instant::now();
         let Outcome::Error(text) = run(&root, json!({"path": "s.sh"}), &yes(), Duration::from_millis(400)) else { panic!("deveria estourar") };
-        assert!(text.starts_with("tempo esgotado"), "{text}");
+        assert!(text.to_string().starts_with("tempo esgotado"), "{text}");
         assert!(started.elapsed() < Duration::from_secs(5), "não esperou os 30 s: {:?}", started.elapsed());
     }
 
@@ -419,7 +419,7 @@ mod tests {
         assert!(matches!(run(&root, json!({"path": "../fora.sh"}), &yes(), RUN_TIMEOUT), Outcome::Error(_)));
         assert!(matches!(run(&root, json!({"path": "/bin/ls"}), &yes(), RUN_TIMEOUT), Outcome::Error(_)));
         let Outcome::Error(text) = run(&root, json!({"path": "nao.sh"}), &yes(), RUN_TIMEOUT) else { panic!() };
-        assert!(text.contains("create_file"), "diz como criar: {text}");
+        assert!(text.to_string().contains("create_file"), "diz como criar: {text}");
         assert!(matches!(run(&root, json!({}), &yes(), RUN_TIMEOUT), Outcome::Error(_)));
         assert!(matches!(run(&root, json!({"path": "a.sh", "args": "texto"}), &yes(), RUN_TIMEOUT), Outcome::Error(_)));
     }
@@ -438,7 +438,7 @@ mod tests {
         let root = project("long");
         script(&root, "g.sh", &format!("#!/bin/sh\n{}", "echo oi\n".repeat(MAX_SCRIPT_LINES)));
         let Outcome::Error(text) = run(&root, json!({"path": "g.sh"}), &yes(), RUN_TIMEOUT) else { panic!("deveria recusar") };
-        assert!(text.contains("revisar"), "{text}");
+        assert!(text.to_string().contains("revisar"), "{text}");
     }
 
     #[test]
@@ -482,7 +482,7 @@ mod tests {
         let out = run(&root, json!({"path": "n.sh"}), &yes(), RUN_TIMEOUT);
         // Alguns sistemas recusam (ENOEXEC) e outros caem no `sh`; os dois são aceitáveis, mas a recusa tem de ser clara.
         match out {
-            Outcome::Error(text) => assert!(text.contains("shebang"), "{text}"),
+            Outcome::Error(text) => assert!(text.to_string().contains("shebang"), "{text}"),
             Outcome::Done(text) => assert!(text.contains("sem shebang"), "{text}"),
             other => panic!("{other:?}"),
         }
@@ -541,7 +541,7 @@ mod tests {
         let code = "import socket\ns = socket.socket()\ns.settimeout(3)\ns.connect(('1.1.1.1', 53))";
         let out = wrap(run_python(&root, &json!({"code": code}), &yes(), RUN_TIMEOUT));
         let Outcome::Error(text) = out else { panic!("a rede deveria estar bloqueada: {out:?}") };
-        assert!(text.contains("Operation not permitted") || text.contains("PermissionError"), "{text}");
+        assert!(text.to_string().contains("Operation not permitted") || text.to_string().contains("PermissionError"), "{text}");
     }
 
     #[test]

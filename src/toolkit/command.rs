@@ -378,7 +378,7 @@ mod tests {
         let ctx = ToolContext::new(&r, &Yes);
         assert!(matches!(reg.execute(&ctx, "run_command", &json!({"program": "ls"})), Outcome::Done(_)));
         let blocked = reg.execute(&ctx, "run_command", &json!({"program": "git", "args": ["add", "a.txt"]}));
-        assert!(matches!(blocked, Outcome::Error(ref e) if e.contains("modo Plan")), "{blocked:?}");
+        assert!(matches!(blocked, Outcome::Error(Error::Session(ref e)) if e.to_string().contains("modo Plan")), "{blocked:?}");
         assert!(reg.mutates_call("run_command", &json!({"program": "git", "args": ["commit"]})));
         assert!(!reg.mutates_call("run_command", &json!({"program": "git", "args": ["status"]})));
         assert!(reg.idempotent_call("run_command", &json!({"program": "ls"})));

@@ -88,7 +88,7 @@ fn unknown_tool_in_text_is_reported_not_dropped() {
     ]);
     let report = run(&model, &crate::toolkit::default_registry(), &r, &mut start(), &AutoApprover).unwrap();
     assert_eq!(report.actions.len(), 1);
-    assert!(matches!(&report.actions[0].outcome, Outcome::Error(e) if e.contains("ferramenta desconhecida: make_file")));
+    assert!(matches!(&report.actions[0].outcome, Outcome::Error(e) if e.to_string().contains("ferramenta desconhecida: make_file")));
     assert!(!report.attempted_changes());
     assert!(!report.changed());
 }

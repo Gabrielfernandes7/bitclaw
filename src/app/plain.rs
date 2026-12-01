@@ -65,7 +65,11 @@ impl Progress for Lines {
     // A saída de um script aparece como o programa a escreveu, sem depender do resumo do modelo.
     fn tool_done(&self, name: &str, _args: &Value, outcome: &Outcome) {
         const SHOWN: usize = 20;
-        let (Outcome::Done(text) | Outcome::Error(text)) = outcome else { return };
+        let text = match outcome {
+        Outcome::Done(text) => text.to_string(),
+        Outcome::Error(e) => e.to_string(),
+        _ => return,
+    };
         if name != "run_script" {
             return;
         }

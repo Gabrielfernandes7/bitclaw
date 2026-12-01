@@ -62,7 +62,8 @@ impl StepResult {
     // Como `from_outcome`, mas guarda a saída de um script para a conversa mostrá-la.
     pub(super) fn from_tool(name: &str, outcome: &Outcome) -> Self {
         let text = match outcome {
-            Outcome::Done(t) | Outcome::Error(t) if name == "run_script" => t,
+            Outcome::Done(t) if name == "run_script" => t.to_string(),
+            Outcome::Error(e) if name == "run_script" => e.to_string(),
             _ => return Self::from_outcome(outcome),
         };
         // Falhas antes de rodar (arquivo ausente, recusa de caminho) têm uma linha só e vão como erro comum.
@@ -78,7 +79,7 @@ impl StepResult {
         match outcome {
             Outcome::Done(_) => StepResult::Done,
             Outcome::Refused(t) => StepResult::Refused(first_line(t)),
-            Outcome::Error(t) => StepResult::Error(first_line(t)),
+            Outcome::Error(e) => StepResult::Error(first_line(&e.to_string())),
         }
     }
 }
@@ -327,13 +328,13 @@ mod tests {
         let shown: Vec<String> = g.lines(80).iter().map(text).collect();
         assert_eq!(shown, vec!["  ▾ Executou 1 script", "    ⎿ ✓ Ran ./ola.sh", "    │ Olá, mundo!", "    │ linha 2"]);
 
-        let bad = StepResult::from_tool("run_script", &Outcome::Error("saiu com código 3\nantes".into()));
+        let bad = StepResult::from_tool("run_script", &Outcome::Error(bitclaw::core::error::Error::Tool("saiu com código 3\nantes".into())));
         let mut g = Group::new("run_script");
         g.push(args.clone(), bad.clone());
         assert_eq!(text(&g.lines(80)[1]), "    ⎿ ✗ Ran ./ola.sh · saiu com código 3");
         assert_eq!(output_lines(&bad, 80).len(), 1, "a saída da falha também aparece");
 
-        let missing = StepResult::from_tool("run_script", &Outcome::Error("ola.sh não existe: crie o script antes com create_file".into()));
+        let missing = StepResult::from_tool("run_script", &Outcome::Error(bitclaw::core::error::Error::Tool("ola.sh não existe: crie o script antes com create_file".into())));
         assert!(matches!(missing, StepResult::Error(_)), "falha antes de rodar é um erro comum");
         assert!(output_lines(&missing, 80).is_empty());
         let other = StepResult::from_tool("read_file", &Outcome::Done("a\nb".into()));

@@ -1,5 +1,6 @@
 //! O conjunto de ferramentas de um agente: o único lugar que o loop consulta.
 
+use crate::core::error::Error;
 use super::{Outcome, Tool, ToolContext, ToolSpec};
 use serde_json::Value;
 
@@ -126,18 +127,18 @@ impl Registry {
 
     pub fn execute(&self, ctx: &ToolContext, name: &str, args: &Value) -> Outcome {
         match self.find(name) {
-            Some(tool) if self.plan && !tool.call_annotations(args).read_only => Outcome::Error(format!(
+            Some(tool) if self.plan && !tool.call_annotations(args).read_only => Outcome::Error(Error::Session(format!(
                 "modo Plan: esta chamada de {name} altera o projeto e está desligada. Use só leitura"
-            )),
+            ))),
             // Antes de rodar: argumento errado vira um erro que diz o formato certo, e nada é executado.
             Some(tool) => match super::args::check(&tool.spec().parameters, args) {
                 Ok(()) => tool.run(ctx, args),
-                Err(problem) => Outcome::Error(format!("{name}: {problem}")),
+                Err(problem) => Outcome::Error(Error::Argument(format!("{name}: {problem}"))),
             },
-            None => Outcome::Error(format!(
+            None => Outcome::Error(Error::Tool(format!(
                 "ferramenta desconhecida: {name}. Use uma destas: {}",
                 self.names().join(", ")
-            )),
+            ))),
         }
     }
 

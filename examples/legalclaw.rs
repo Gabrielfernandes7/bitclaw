@@ -45,7 +45,7 @@ impl Tool for BuscarJurisprudencia {
     fn run(&self, _ctx: &ToolContext, args: &Value) -> Outcome {
         match args.get("tema").and_then(Value::as_str) {
             Some(tema) => Outcome::Done(format!("REsp 0000/XX: decisão de exemplo sobre {tema}")),
-            None => Outcome::Error("argumento 'tema' ausente".into()),
+            None => Outcome::Error(bitclaw::core::error::Error::Tool("argumento 'tema' ausente".into())),
         }
     }
 }

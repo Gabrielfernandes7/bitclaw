@@ -114,7 +114,7 @@ mod tests {
         let d = dir("py-skip");
         std::fs::write(d.join("a.py"), "def f(:\n").unwrap();
         let mut a = done("a.py");
-        a.outcome = Outcome::Error("x".into());
+        a.outcome = Outcome::Error(crate::core::error::Error::Tool("x".into()));
         assert!(ProjectCheck.verify(&d, &[a]).is_none());
     }
 

@@ -409,7 +409,7 @@ impl Tool for LoadSkill {
         })();
         match result {
             Ok(text) => Outcome::Done(text),
-            Err(e) => Outcome::Error(e.to_string()),
+            Err(e) => Outcome::Error(Error::Tool(e.to_string())),
         }
     }
 }
@@ -531,7 +531,7 @@ mod tests {
         let Outcome::Done(text) = tool.run(&ctx, &json!({"name": "markdown", "file": "references/microsoft-learn.md"})) else { panic!() };
         assert!(text.contains(":::"), "conteúdo do arquivo de referência: {text}");
         let Outcome::Error(e) = tool.run(&ctx, &json!({"name": "markdown", "file": "references/nada.md"})) else { panic!() };
-        assert!(e.contains("microsoft-learn.md"), "o erro diz quais arquivos existem: {e}");
+        assert!(e.to_string().contains("microsoft-learn.md"), "o erro diz quais arquivos existem: {e}");
         assert!(matches!(tool.run(&ctx, &json!({"name": "markdown", "file": "../x"})), Outcome::Error(_)));
     }
 

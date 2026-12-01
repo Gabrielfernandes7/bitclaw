@@ -61,7 +61,7 @@ fn plan_mode_toggles_at_runtime_without_losing_tools() {
     assert!(s.plan());
     assert_eq!(s.registry.names(), vec!["read_file"]);
     let refused = s.registry.execute(&crate::core::tool::ToolContext::new(&dir, &AutoApprover), "create_file", &json!({"path": "x.txt", "content": "x"}));
-    assert!(matches!(refused, crate::core::tool::Outcome::Error(ref e) if e.contains("modo Plan")), "{refused:?}");
+    assert!(matches!(refused, crate::core::tool::Outcome::Error(Error::Session(ref e)) if e.to_string().contains("modo Plan")), "{refused:?}");
     assert!(!dir.join("x.txt").exists());
     s.set_plan(false);
     assert_eq!(s.registry.names(), all);
