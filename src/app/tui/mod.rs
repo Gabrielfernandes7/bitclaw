@@ -23,21 +23,21 @@ mod transcript;
 mod markdown;
 mod steps;
 mod theme;
+mod types;
 mod view;
 mod worker;
 
 use self::commands::{ARG_COMMANDS, COMMANDS, Cmd, ModelAction, Setting, parse_context, parse_model_arg, parse_temperature, temperature_effect};
 use self::history::History;
+pub use self::types::{ModelFactory, Settings};
+use self::types::{Next, Work};
 use self::mention::Mention;
 use self::view::*;
 use self::worker::{Command, UiEvent, worker};
 use self::theme::{GRAY, RED, YELLOW, bold, fg, palette};
-use bitclaw::agent::ChatModel;
-use bitclaw::models::{ModelCatalog, ModelInfo, Reasoning, SharedEffort};
-use bitclaw::core::options::{Options, SharedOptions};
+use bitclaw::models::{ModelInfo, Reasoning};
 use bitclaw::context::Usage;
 use bitclaw::session::Session;
-use bitclaw::skills::{Disabled, Skill};
 use bitclaw::tools::Approver;
 use crate::app::skill_install::{self, Staged};
 use self::transcript::{Point, Selection, Transcript};
@@ -62,42 +62,7 @@ use std::time::{Duration, Instant};
 // Máximo de linhas do editor. Passando disso, ele rola por dentro.
 const MAX_EDITOR_ROWS: usize = 6;
 
-pub struct Settings {
-    pub title: String,
-    // Linhas ao lado do mascote, abaixo do nome.
-    pub info: Vec<String>,
-    // Provedor e dados do modelo do início (ex.: "9.0B · nvfp4"), para a linha do modelo no cabeçalho.
-    pub provider: String,
-    pub details: String,
-    // Skills carregadas, para o painel `/skills`.
-    pub skills: Vec<Skill>,
-    // Nomes das skills desligadas no painel. Compartilhado com a sessão do agente.
-    pub skills_off: Disabled,
-    // Modelo ativo (troca com `/model`), o padrão da configuração e o catálogo do provedor.
-    pub model: Arc<Mutex<ModelInfo>>,
-    pub default_model: String,
-    pub catalog: Arc<dyn ModelCatalog + Send + Sync>,
-    // Esforço de raciocínio. Compartilhado com o cliente: `/effort` e `/think` o alteram.
-    pub effort: SharedEffort,
-    // Contexto e temperatura em uso (mudam com `/context` e `/temp`) e os da configuração, para o `reset`.
-    pub options: SharedOptions,
-    pub default_options: Options,
-    pub auto_yes: bool,
-    // Modo Plan (só leitura). Compartilhado: `/plan` o liga e desliga, e o rodapé o mostra.
-    pub plan: Arc<std::sync::atomic::AtomicBool>,
-    pub color: bool,
-    pub graphics: bool,
-    // Terminal.app: o mascote vai em blocos de fundo colorido, sem imagem nem meios-blocos.
-    pub cells: bool,
-    // Captura o mouse: a roda rola a conversa e arrastar seleciona e copia. Sem ela (`--no-mouse`), o
-    // terminal seleciona sozinho e a conversa rola só pelo teclado.
-    pub mouse: bool,
-    // Pasta do projeto, de onde vêm as sugestões de arquivo do `@`.
-    pub root: std::path::PathBuf,
-}
 
-// Como criar o cliente de um modelo, para a troca em tempo de execução. Roda na thread do agente.
-pub type ModelFactory = Box<dyn Fn(&ModelInfo) -> Result<Box<dyn ChatModel>, String> + Send>;
 
 fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -105,79 +70,6 @@ fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 // ---------- estado da interface ----------
 
-// Um turno em andamento.
-struct Work {
-    started: Instant,
-    activity: String,
-    // Passos do agente já terminados neste turno e tokens gastos nas chamadas ao modelo.
-    steps: usize,
-    tokens: u64,
-    // O que o modelo está gerando na chamada em andamento. Some quando a chamada termina.
-    thinking: String,
-    answer: String,
-    // Pedido de aprovação aguardando resposta e se ele é para executar um script.
-    approval: Option<Sender<bool>>,
-    approval_runs: bool,
-    // A decisão pendente aceita `a` (aprovar todas as edições do turno): nem scripts nem remoções.
-    approval_batchable: bool,
-    // O usuário respondeu `a`: as próximas edições do turno passam, mostradas na conversa.
-    approve_all: bool,
-    cancelling: bool,
-    // Tempo esperando o modelo: o que já fechou e, se ele responde agora, desde quando.
-    model_done: Duration,
-    model_since: Option<Instant>,
-    // Geração da chamada em andamento: quando chegou o primeiro pedaço e quantos caracteres vieram.
-    // Dão a velocidade (tok/s) e dizem se o modelo ainda lê o contexto, que em SLM local demora.
-    gen_since: Option<Instant>,
-    gen_chars: usize,
-}
-
-impl Work {
-    fn new(activity: &str) -> Self {
-        Self {
-            started: Instant::now(),
-            activity: activity.to_string(),
-            steps: 0,
-            tokens: 0,
-            thinking: String::new(),
-            answer: String::new(),
-            approval: None,
-            approval_runs: false,
-            approval_batchable: false,
-            approve_all: false,
-            cancelling: false,
-            model_done: Duration::ZERO,
-            model_since: (activity == "pensando").then(Instant::now),
-            gen_since: None,
-            gen_chars: 0,
-        }
-    }
-
-    // Troca a atividade e fecha ou abre a contagem do tempo de modelo.
-    fn set_activity(&mut self, activity: String) {
-        match (self.model_since, activity == "pensando") {
-            (Some(since), false) => {
-                self.model_done += since.elapsed();
-                self.model_since = None;
-            }
-            (None, true) => self.model_since = Some(Instant::now()),
-            _ => {}
-        }
-        self.activity = activity;
-    }
-
-    // Velocidade estimada da geração (tokens por segundo, ~4 caracteres por token). `None` até haver
-    // um segundo de amostra: antes disso o número oscila demais para valer.
-    fn tokens_per_second(&self) -> Option<u32> {
-        let secs = self.gen_since?.elapsed().as_secs_f64();
-        (secs >= 1.0).then(|| (self.gen_chars as f64 / 4.0 / secs).round() as u32)
-    }
-
-    // Tempo total que o modelo levou neste turno, incluindo a resposta em andamento.
-    fn model_time(&self) -> Duration {
-        self.model_done + self.model_since.map_or(Duration::ZERO, |t| t.elapsed())
-    }
-}
 
 struct App {
     terminal: DefaultTerminal,
@@ -331,17 +223,6 @@ where
     result
 }
 
-// O que a interface faz ao sair. Fora `Quit`, o `run` faz a ação depois de devolver o terminal ao modo normal.
-#[derive(Clone, Copy, PartialEq)]
-enum Next {
-    Quit,
-    // `/restart-dev`: o binário recompilado reabre no lugar deste.
-    Restart,
-    // `/welcome-dev`: reabre com a tela de boas-vindas.
-    Welcome,
-    // `/openrouter`: roda o fluxo de `bitclaw openrouter` no terminal e reabre com o agente gerado.
-    OpenRouter,
-}
 
 // A sequência que pede atenção ao terminal. OSC 9 vira notificação do sistema no iTerm2, WezTerm,
 // Ghostty e kitty; o Terminal.app não a entende, então lá vai o sino (o ícone pula no Dock). O texto
@@ -733,6 +614,9 @@ impl App {
 mod tests {
     use super::*;
     use bitclaw::models::{Effort, ModelCapabilities};
+    use bitclaw::models::ModelCatalog;
+    use bitclaw::core::options::Options;
+    use bitclaw::skills::Skill;
     use crate::app::tui::theme::KEYWORD;
     use ratatui::layout::Rect;
     use ratatui::style::Color;
