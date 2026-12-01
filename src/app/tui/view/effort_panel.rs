@@ -2,7 +2,7 @@
 
 use super::keys::key_hints;
 use super::super::theme::*;
-use bitclaw::models::Effort;
+use brickbot::models::Effort;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Color;

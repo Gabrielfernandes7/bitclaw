@@ -1,6 +1,6 @@
 ---
 name: create-skill
-description: Cria uma nova skill do BitClaw no projeto, como uma pasta com SKILL.md. Use quando o usuário pedir para criar, escrever ou montar uma skill.
+description: Cria uma nova skill do BrickBot no projeto, como uma pasta com SKILL.md. Use quando o usuário pedir para criar, escrever ou montar uma skill.
 ---
 
 # Criar uma skill
@@ -16,7 +16,7 @@ Uma skill é uma pasta com um arquivo `SKILL.md`. Ela fica na pasta de skills do
 5. Crie `SKILL.md` com `create_file`, no formato abaixo.
 6. Leia o arquivo de volta com `read_file` e confira: frontmatter entre `---`, `name` igual ao nome da pasta, `description` preenchida.
 7. Teste o gatilho: escreva um pedido que deveria acionar a skill e veja se a descrição basta para identificá-la. Se não bastar, reescreva a `description` com termos do próprio pedido.
-8. Responda ao usuário com o caminho criado e avise que a skill aparece no `/skills` na próxima vez que o BitClaw for iniciado.
+8. Responda ao usuário com o caminho criado e avise que a skill aparece no `/skills` na próxima vez que o BrickBot for iniciado.
 
 ## Formato do SKILL.md
 

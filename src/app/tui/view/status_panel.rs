@@ -2,9 +2,9 @@
 
 use super::keys::key_hints;
 use super::super::{Settings, theme::*};
-use bitclaw::context::Usage;
-use bitclaw::skills;
-use bitclaw::toolkit::BUILTIN_TOOLS;
+use brickbot::context::Usage;
+use brickbot::skills;
+use brickbot::toolkit::BUILTIN_TOOLS;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Modifier;
@@ -169,7 +169,7 @@ pub(in crate::app::tui) fn draw_status_panel(f: &mut Frame, area: Rect, s: &Snap
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bitclaw::skills;
+    use brickbot::skills;
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
     use std::sync::{Arc, Mutex};
@@ -177,26 +177,26 @@ mod tests {
     // Catálogo vazio: o painel não consulta o provedor.
     struct NoCatalog;
 
-    impl bitclaw::models::ModelCatalog for NoCatalog {
-        fn list(&self) -> Result<Vec<bitclaw::models::ModelInfo>, bitclaw::core::error::Error> {
+    impl brickbot::models::ModelCatalog for NoCatalog {
+        fn list(&self) -> Result<Vec<brickbot::models::ModelInfo>, brickbot::core::error::Error> {
             Ok(Vec::new())
         }
     }
 
     fn settings() -> Settings {
         Settings {
-            title: "BitClaw".into(),
+            title: "BrickBot".into(),
             info: vec![],
             provider: "Ollama".into(),
             details: String::new(),
             skills: vec![],
             skills_off: skills::new_disabled(),
-            model: Arc::new(Mutex::new(bitclaw::models::ModelInfo::unknown("m:1b"))),
+            model: Arc::new(Mutex::new(brickbot::models::ModelInfo::unknown("m:1b"))),
             default_model: "m:1b".into(),
             catalog: Arc::new(NoCatalog),
-            effort: Arc::new(Mutex::new(bitclaw::models::Effort::Off)),
-            options: Arc::new(Mutex::new(bitclaw::core::options::Options::default())),
-            default_options: bitclaw::core::options::Options::default(),
+            effort: Arc::new(Mutex::new(brickbot::models::Effort::Off)),
+            options: Arc::new(Mutex::new(brickbot::core::options::Options::default())),
+            default_options: brickbot::core::options::Options::default(),
             auto_yes: false,
             plan: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             color: false,
@@ -259,7 +259,7 @@ mod tests {
         let lines: Vec<String> = (0..buffer.area.height)
             .map(|y| (0..buffer.area.width).map(|x| buffer[(x, y)].symbol().to_string()).collect::<String>().trim_end().to_string())
             .collect();
-        assert!(lines[0].contains("BitClaw") && lines[0].contains("v0."), "{lines:?}");
+        assert!(lines[0].contains("BrickBot") && lines[0].contains("v0."), "{lines:?}");
         assert!(lines.iter().all(|l| !l.contains("██")), "o mascote fica só no topo da conversa: {lines:?}");
         assert!(lines[2].contains("Status") && lines[2].contains("Usage") && lines[2].contains("Stats"), "{lines:?}");
         assert!(lines.iter().any(|l| l.contains("861 de 16384")), "{lines:?}");

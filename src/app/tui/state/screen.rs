@@ -88,7 +88,7 @@ impl AppState {
         if let Some(text) = harness_note(&report.stats) {
             lines.push(note(&text));
         }
-        if std::env::var_os("BITCLAW_STATS").is_some() {
+        if std::env::var_os("BRICKBOT_STATS").is_some() {
             lines.push(note(&report.stats.line()));
             let usage = report.tool_usage_line();
             if !usage.is_empty() {

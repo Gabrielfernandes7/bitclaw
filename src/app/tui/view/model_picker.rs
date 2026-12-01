@@ -3,7 +3,7 @@
 use super::keys::key_hints;
 use super::super::{Settings, locked, theme::*};
 use super::PICKER_VISIBLE;
-use bitclaw::models::{Effort, ModelCapabilities, ModelInfo, Reasoning};
+use brickbot::models::{Effort, ModelCapabilities, ModelInfo, Reasoning};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;

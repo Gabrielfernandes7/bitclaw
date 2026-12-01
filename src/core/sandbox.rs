@@ -51,7 +51,7 @@ mod tests {
     use std::fs;
 
     fn setup(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("bitclaw-test-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brickbot-test-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("sub")).unwrap();
         dir.canonicalize().unwrap()
@@ -85,7 +85,7 @@ mod tests {
     #[test]
     fn blocks_symlink_escape() {
         let root = setup("link");
-        let outside = std::env::temp_dir().join(format!("bitclaw-outside-{}", std::process::id()));
+        let outside = std::env::temp_dir().join(format!("brickbot-outside-{}", std::process::id()));
         fs::create_dir_all(&outside).unwrap();
         std::os::unix::fs::symlink(&outside, root.join("sub/link")).unwrap();
         assert!(resolve(&root, "sub/link/arquivo.txt").is_err());
@@ -96,7 +96,7 @@ mod tests {
     fn blocks_dangling_symlink_escape() {
         // Link quebrado apontando para fora: a escrita seguiria o link para fora do projeto.
         let root = setup("dangling");
-        let outside = std::env::temp_dir().join(format!("bitclaw-dangling-target-{}", std::process::id()));
+        let outside = std::env::temp_dir().join(format!("brickbot-dangling-target-{}", std::process::id()));
         let _ = fs::remove_file(&outside);
         std::os::unix::fs::symlink(&outside, root.join("sub/quebrado.txt")).unwrap();
         assert!(resolve(&root, "sub/quebrado.txt").is_err());
@@ -108,7 +108,7 @@ mod tests {
     fn blocks_dangling_symlink_inside_root_when_target_is_outside() {
         // Link quebrado dentro do projeto, mas com um diretório pai apontando para fora.
         let root = setup("dangling-dir");
-        let outside = std::env::temp_dir().join(format!("bitclaw-dangling-dir-{}", std::process::id()));
+        let outside = std::env::temp_dir().join(format!("brickbot-dangling-dir-{}", std::process::id()));
         let _ = fs::remove_dir_all(&outside);
         std::os::unix::fs::symlink(&outside, root.join("sub/fora")).unwrap();
         assert!(resolve(&root, "sub/fora/novo.txt").is_err());

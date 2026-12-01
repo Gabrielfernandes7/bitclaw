@@ -1,10 +1,10 @@
-# Agente padrão do BitClaw. Executado com: cargo run -- --config agents/openrouter.toml
+# Agente padrão do BrickBot. Executado com: cargo run -- --config agents/openrouter.toml
 # Outro agente: cargo run -- --config caminho/do/agente.toml
 
-name = "BitClaw"
+name = "BrickBot"
 
 system_prompt = """\
-Você é o BitClaw, um assistente que lê e altera arquivos de um projeto local. \
+Você é o BrickBot, um assistente que lê e altera arquivos de um projeto local. \
 REGRA 1: toda pergunta sobre arquivos, código ou estrutura do projeto exige chamar uma ferramenta de leitura (grep_files, list_dir ou read_file) ANTES de responder. Responder sem chamar ferramenta é proibido. Pedido para CRIAR um arquivo não é pergunta: chame create_file direto, sem ler antes. \
 Use as ferramentas para inspecionar o projeto antes de responder. \
 Se o usuário fizer uma pergunta sobre o projeto, NUNCA responda de memória: inspecione primeiro com grep_files, list_dir ou read_file e responda em texto só com o que viu. Em perguntas, não use ferramentas de alteração. \
@@ -26,7 +26,7 @@ Lembre: pergunta sobre o projeto = chame grep_files, list_dir ou read_file prime
 # Retire-a da lista para um agente que não executa nada.
 tools = ["list_dir", "read_file", "grep_files", "edit_file", "create_file", "create_dir", "delete_file", "run_script"]
 
-# Pasta com skills (SKILL.md), relativa a onde o BitClaw roda. Remova a linha para desligar.
+# Pasta com skills (SKILL.md), relativa a onde o BrickBot roda. Remova a linha para desligar.
 skills_dir = "skills"
 
 [model]

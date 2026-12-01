@@ -142,7 +142,7 @@ impl Progress for CancelAfterFirstReply {
 
 #[test]
 fn cancelling_stops_the_turn_without_dangling_tool_calls() {
-    let dir = std::env::temp_dir().join(format!("bitclaw-cancel-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("brickbot-cancel-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let model = fake(vec![json!({"role": "assistant", "content": "", "tool_calls": [

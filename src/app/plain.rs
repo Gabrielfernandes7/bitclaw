@@ -1,12 +1,12 @@
-//! Modo simples: quando a entrada ou a saída não é um terminal (pipes, scripts), o BitClaw lê
+//! Modo simples: quando a entrada ou a saída não é um terminal (pipes, scripts), o BrickBot lê
 //! uma tarefa por linha e escreve texto puro, sem cores nem interface interativa.
 
 use super::init;
 use super::tui::brand;
-use bitclaw::agent::{Progress, TurnReport};
-use bitclaw::models::{Effort, ModelInfo, SharedEffort};
-use bitclaw::session::Session;
-use bitclaw::tools::{Approver, Outcome, Preview, PreviewLine};
+use brickbot::agent::{Progress, TurnReport};
+use brickbot::models::{Effort, ModelInfo, SharedEffort};
+use brickbot::session::Session;
+use brickbot::tools::{Approver, Outcome, Preview, PreviewLine};
 use serde_json::Value;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::sync::{Arc, Mutex};
@@ -128,7 +128,7 @@ pub fn run(
             }
             "/think" => {
                 let caps = active.lock().unwrap_or_else(|e| e.into_inner()).capabilities.clone();
-                if matches!(caps.reasoning, bitclaw::models::Reasoning::Unsupported) {
+                if matches!(caps.reasoning, brickbot::models::Reasoning::Unsupported) {
                     println!("este modelo não tem raciocínio configurável.\n");
                     continue;
                 }
@@ -177,7 +177,7 @@ pub fn run(
             }
             _ => {}
         }
-        bitclaw::toolkit::fs::journal::begin_turn(session.root());
+        brickbot::toolkit::fs::journal::begin_turn(session.root());
         match session.submit(input, &Lines) {
             Ok(report) => print_report(&report),
             Err(e) => eprintln!("erro: {e}"),
@@ -190,9 +190,9 @@ fn print_report(report: &TurnReport) {
     for t in &report.trims {
         println!("{}", t.summary());
     }
-    // `BITCLAW_STATS=1`: as medidas do turno numa linha `chave=valor` (lida por `scripts/eval.sh`) e o
+    // `BRICKBOT_STATS=1`: as medidas do turno numa linha `chave=valor` (lida por `scripts/eval.sh`) e o
     // quanto cada ferramenta devolveu ao modelo. Vêm antes das ações, para não se misturar à resposta.
-    if std::env::var_os("BITCLAW_STATS").is_some() {
+    if std::env::var_os("BRICKBOT_STATS").is_some() {
         println!("{}", report.stats.line());
         if !report.actions.is_empty() {
             println!("{}", report.tool_usage_line());

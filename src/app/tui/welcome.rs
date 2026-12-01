@@ -1,8 +1,8 @@
 //! Tela de boas-vindas: aparece na primeira abertura, antes da conversa. Mostra o mascote numa cena
-//! noturna, o que o BitClaw conferiu (provedor, modelo, projeto) e as dicas de uso. Enter segue para a
+//! noturna, o que o BrickBot conferiu (provedor, modelo, projeto) e as dicas de uso. Enter segue para a
 //! conversa; Esc sai. A arte segue `docs/identidade/ARTE-TERMINAL.md`.
 //!
-//! A marca de "já vista" fica em `~/.config/bitclaw/welcomed`. `BITCLAW_WELCOME=1` mostra de novo.
+//! A marca de "já vista" fica em `~/.config/brickbot/welcomed`. `BRICKBOT_WELCOME=1` mostra de novo.
 
 use super::brand;
 use super::theme::{DIM, GRAY, GREEN, RED, YELLOW, bold, fg};
@@ -19,7 +19,7 @@ const SEA: Color = Color::Rgb(47, 79, 120);
 // Largura máxima da cena: acima disso ela fica centralizada, sem esticar.
 const SCENE_MAX: usize = 72;
 // Cada uma cabe em 40 colunas, com a margem.
-const TIPS: [&str; 4] = ["@ cita arquivos · / abre os comandos", "/undo desfaz o último turno", "bitclaw --plan só lê, sem alterar nada", "bitclaw update busca a versão nova"];
+const TIPS: [&str; 4] = ["@ cita arquivos · / abre os comandos", "/undo desfaz o último turno", "brickbot --plan só lê, não altera nada", "brickbot update busca a versão nova"];
 
 // Uma linha da lista do que foi conferido na abertura.
 pub struct Check {
@@ -27,9 +27,9 @@ pub struct Check {
     pub text: String,
 }
 
-// Se a tela deve aparecer: na primeira abertura, ou quando pedida com `BITCLAW_WELCOME=1`.
+// Se a tela deve aparecer: na primeira abertura, ou quando pedida com `BRICKBOT_WELCOME=1`.
 pub fn should_show() -> bool {
-    if std::env::var_os("BITCLAW_WELCOME").is_some_and(|v| v == "1") {
+    if std::env::var_os("BRICKBOT_WELCOME").is_some_and(|v| v == "1") {
         return true;
     }
     crate::app::update::config_dir().is_some_and(|d| !d.join(MARKER).exists())
@@ -165,7 +165,7 @@ fn compose(width: usize, height: usize, checks: &[Check], ms: u128, tips: bool) 
         Line::from(all)
     };
     lines.push(Line::default());
-    lines.push(text(vec![Span::styled("Boas-vindas ao BitClaw", bold(YELLOW))]));
+    lines.push(text(vec![Span::styled("Boas-vindas ao BrickBot", bold(YELLOW))]));
     lines.push(text(vec![Span::styled("agente de código com modelos locais", fg(GRAY))]));
     lines.push(Line::default());
     for c in checks {
@@ -214,7 +214,7 @@ mod tests {
                 assert!(lines.iter().all(|l| l.width() <= w), "{w}x{h}: linha mais larga que a tela");
             }
             let text = plain(&lines).join("\n");
-            assert!(text.contains("Boas-vindas ao BitClaw") && text.contains("enter"), "{w}x{h}");
+            assert!(text.contains("Boas-vindas ao BrickBot") && text.contains("enter"), "{w}x{h}");
             assert!(text.contains("✓ Ollama respondendo") && text.contains("✗ modelo x"), "{w}x{h}");
         }
     }

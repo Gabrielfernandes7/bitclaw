@@ -112,7 +112,7 @@ def analyze(records, baseline_condition):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Compara condições experimentais do BitClaw."
+        description="Compara condições experimentais do BrickBot."
     )
     parser.add_argument("input", type=Path, help="Arquivo de resultados JSONL")
     parser.add_argument(

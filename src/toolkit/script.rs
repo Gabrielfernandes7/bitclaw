@@ -28,7 +28,7 @@ const MAX_SCRIPT_BYTES: u64 = 32 * 1024;
 // Variáveis de ambiente que o script herda. O resto (chaves de API, tokens) não passa.
 #[cfg(unix)]
 const KEPT_ENV: &[&str] = &["PATH", "HOME", "USER", "LANG", "LC_ALL", "TMPDIR"];
-// Quanto de cada fluxo o BitClaw guarda na memória; o excedente é lido e descartado.
+// Quanto de cada fluxo o BrickBot guarda na memória; o excedente é lido e descartado.
 #[cfg(unix)]
 const MAX_CAPTURE_BYTES: usize = 64 * 1024;
 
@@ -339,7 +339,7 @@ mod tests {
     }
 
     fn project(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("bitclaw-run-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brickbot-run-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir.canonicalize().unwrap()
@@ -522,7 +522,7 @@ mod tests {
             return;
         }
         let root = project("py-fence");
-        let outside = root.parent().unwrap().join(format!("bitclaw-fora-{}.txt", std::process::id()));
+        let outside = root.parent().unwrap().join(format!("brickbot-fora-{}.txt", std::process::id()));
         let _ = fs::remove_file(&outside);
         let escape = json!({"code": format!("open({:?}, 'w').write('x')", outside.display().to_string())});
         assert!(matches!(wrap(run_python(&root, &escape, &yes(), RUN_TIMEOUT)), Outcome::Error(_)), "escrita fora do projeto deve falhar");

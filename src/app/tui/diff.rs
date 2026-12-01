@@ -3,7 +3,7 @@
 
 use super::print::clip_line;
 use super::theme::*;
-use bitclaw::tools::{Preview, PreviewLine};
+use brickbot::tools::{Preview, PreviewLine};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 

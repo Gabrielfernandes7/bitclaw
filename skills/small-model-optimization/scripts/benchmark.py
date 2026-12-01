@@ -120,7 +120,7 @@ def summarize(records):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Valida e resume resultados de benchmarks do BitClaw."
+        description="Valida e resume resultados de benchmarks do BrickBot."
     )
     parser.add_argument("input", type=Path, help="Arquivo de resultados JSONL")
     parser.add_argument(

@@ -1,4 +1,4 @@
-//! A tela do SOUL: o BitClaw feliz segurando um coração que pulsa, em meios-blocos (`█ ▀ ▄`).
+//! A tela do SOUL: o BrickBot feliz segurando um coração que pulsa, em meios-blocos (`█ ▀ ▄`).
 //!
 //! O desenho fica no alto da tela e continua batendo enquanto a pessoa responde às perguntas: uma
 //! thread redesenha só as linhas da arte (salva o cursor, sobe até elas, pinta, volta). Cada quadro
@@ -6,7 +6,7 @@
 //!
 //! Regras de `docs/identidade/ARTE-TERMINAL.md`: uma cor por desenho (caranguejo amarelo, coração
 //! vermelho), olho como buraco (aqui, de olhos fechados: feliz) e só caracteres de largura 1. O corpo
-//! vem de `assets/bitclaw-crab.svg`, a fonte única. Sem terminal, sem cor ou com a janela pequena, a
+//! vem de `assets/brickbot-crab.svg`, a fonte única. Sem terminal, sem cor ou com a janela pequena, a
 //! arte não aparece e as perguntas seguem como sempre.
 
 use super::tui::brand::{CRAB_SVG, svg_grid};

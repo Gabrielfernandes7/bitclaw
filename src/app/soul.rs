@@ -1,8 +1,8 @@
-//! SOUL.md: quem o agente é para esta pessoa e como ele fala. Na primeira abertura o BitClaw faz
-//! cinco perguntas fixas e grava as respostas num arquivo curto; `bitclaw soul` refaz as perguntas.
+//! SOUL.md: quem o agente é para esta pessoa e como ele fala. Na primeira abertura o BrickBot faz
+//! cinco perguntas fixas e grava as respostas num arquivo curto; `brickbot soul` refaz as perguntas.
 //!
 //! O arquivo é montado por um molde, sem modelo no meio: um modelo pequeno inventaria o que a pessoa
-//! não disse. Fica em `~/.config/bitclaw/SOUL.md`; um `.bitclaw/SOUL.md` dentro do projeto vale mais.
+//! não disse. Fica em `~/.config/brickbot/SOUL.md`; um `.brickbot/SOUL.md` dentro do projeto vale mais.
 //! O texto é editável à mão e entra no prompt do sistema cortado em `MAX_PERSONA_CHARS`.
 //!
 //! Fatos do projeto continuam no `AGENTS.md`; aqui só vai o que é da pessoa e do jeito de conversar.
@@ -130,7 +130,7 @@ fn global_file() -> Option<PathBuf> {
 }
 
 fn project_file(root: &Path) -> PathBuf {
-    root.join(".bitclaw").join(FILE)
+    root.join(".brickbot").join(FILE)
 }
 
 // O SOUL.md em vigor: o do projeto, senão o global. `None` se nenhum existe ou está vazio.
@@ -147,10 +147,10 @@ pub fn should_ask(root: &Path) -> bool {
     !skipped && load(root).is_none()
 }
 
-// Pergunta no terminal e grava, com a tela do SOUL: o BitClaw feliz segurando um coração que pulsa enquanto você responde.
+// Pergunta no terminal e grava, com a tela do SOUL: o BrickBot feliz segurando um coração que pulsa enquanto você responde.
 // Sem terminal, ou com a janela pequena, a arte não aparece e só as perguntas sobram.
 pub fn run_animated(input: &mut dyn BufRead, out: &mut dyn Write, color: bool) -> Result<String, String> {
-    // Com terminal de tamanho razoável, as perguntas vêm na tela cheia, com o BitClaw centralizado.
+    // Com terminal de tamanho razoável, as perguntas vêm na tela cheia, com o BrickBot centralizado.
     if let Some(answers) = super::tui::soul_screen::run(color) {
         return finish(answers.map_err(|e| e.to_string())?);
     }
@@ -176,14 +176,14 @@ fn finish(answers: Option<Answers>) -> Result<String, String> {
     match answers {
         None => {
             let _ = fs::write(dir.join(SKIPPED), "");
-            Ok("sem SOUL.md por enquanto. `bitclaw soul` refaz as perguntas quando quiser.".into())
+            Ok("sem SOUL.md por enquanto. `brickbot soul` refaz as perguntas quando quiser.".into())
         }
         Some(a) => {
             let path = dir.join(FILE);
             fs::write(&path, render(&a)).map_err(|e| format!("não consegui gravar {}: {e}", path.display()))?;
             // Respondeu de verdade: a dispensa antiga não vale mais.
             let _ = fs::remove_file(dir.join(SKIPPED));
-            Ok(format!("gravei {}. Edite à vontade; um .bitclaw/SOUL.md no projeto vale mais que ele.", path.display()))
+            Ok(format!("gravei {}. Edite à vontade; um .brickbot/SOUL.md no projeto vale mais que ele.", path.display()))
         }
     }
 }
@@ -235,9 +235,9 @@ mod tests {
 
     #[test]
     fn project_file_wins_over_the_global_one() {
-        let root = std::env::temp_dir().join(format!("bitclaw-soul-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("brickbot-soul-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(root.join(".bitclaw")).unwrap();
+        fs::create_dir_all(root.join(".brickbot")).unwrap();
         fs::write(project_file(&root), "- do projeto\n").unwrap();
         assert_eq!(load(&root).as_deref(), Some("- do projeto\n"));
         fs::write(project_file(&root), "  \n").unwrap();

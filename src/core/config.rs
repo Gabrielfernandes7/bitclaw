@@ -164,7 +164,7 @@ mod tests {
     use super::*;
 
     // O arquivo que o binário usa por padrão precisa ser válido.
-    const BUNDLED: &str = include_str!("../../agents/bitclaw.toml");
+    const BUNDLED: &str = include_str!("../../agents/brickbot.toml");
 
     fn minimal(extra: &str) -> String {
         format!(
@@ -182,8 +182,8 @@ name = "m"
 
     #[test]
     fn bundled_config_is_valid() {
-        let cfg = AgentConfig::from_toml(BUNDLED).expect("agents/bitclaw.toml deve ser válido");
-        assert_eq!(cfg.name, "BitClaw");
+        let cfg = AgentConfig::from_toml(BUNDLED).expect("agents/brickbot.toml deve ser válido");
+        assert_eq!(cfg.name, "BrickBot");
         assert_eq!(cfg.model.name, "nemotron-3-nano:4b-mlx");
         assert_eq!(cfg.tools.len(), 12);
         assert!(cfg.tools.iter().any(|t| t == "fetch"), "o agente padrão lê páginas da internet, com confirmação");

@@ -1,22 +1,22 @@
-//! Binário do BitClaw: lê a configuração, monta as peças (adaptador do Ollama, aprovação,
+//! Binário do BrickBot: lê a configuração, monta as peças (adaptador do Ollama, aprovação,
 //! interface) e abre o terminal. A lógica do agente fica na biblioteca.
 
 mod app;
 
-use bitclaw::agent::ChatModel;
-use bitclaw::config::AgentConfig;
+use brickbot::agent::ChatModel;
+use brickbot::config::AgentConfig;
 use app::provider::Provider;
-use bitclaw::models::{Effort, ModelInfo, SharedEffort};
-use bitclaw::session::Session;
-use bitclaw::skills;
-use bitclaw::toolkit;
-use bitclaw::tools::Approver;
+use brickbot::models::{Effort, ModelInfo, SharedEffort};
+use brickbot::session::Session;
+use brickbot::skills;
+use brickbot::toolkit;
+use brickbot::tools::Approver;
 use std::io::{self, IsTerminal};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 // Agente padrão, embutido no binário como dado. `--config` usa outro.
-const DEFAULT_CONFIG: &str = include_str!("../agents/bitclaw.toml");
+const DEFAULT_CONFIG: &str = include_str!("../agents/brickbot.toml");
 
 struct Args {
     config: Option<PathBuf>,
@@ -28,20 +28,20 @@ struct Args {
     think: bool,
     no_mouse: bool,
     plan: bool,
-    // `bitclaw update`: troca o binário pelo do último release e sai.
+    // `brickbot update`: troca o binário pelo do último release e sai.
     update: bool,
-    // `bitclaw uninstall`: apaga o binário e o estado global.
+    // `brickbot uninstall`: apaga o binário e o estado global.
     uninstall: bool,
-    // `bitclaw soul`: refaz as perguntas do SOUL.md e sai.
+    // `brickbot soul`: refaz as perguntas do SOUL.md e sai.
     soul: bool,
-    // `bitclaw openrouter [status|logout]`: configura o OpenRouter (chave, modelo, agente).
+    // `brickbot openrouter [status|logout]`: configura o OpenRouter (chave, modelo, agente).
     openrouter_cmd: bool,
     openrouter_sub: Option<String>,
-    // `--openrouter`: abre com o agente que `bitclaw openrouter` gerou.
+    // `--openrouter`: abre com o agente que `brickbot openrouter` gerou.
     openrouter: bool,
     // `--fresh`: estado global novo e temporário, para testar a primeira abertura sem tocar no seu.
     fresh: bool,
-    // `bitclaw uninstall --purge`: apaga também as pastas `.bitclaw/` dos projetos.
+    // `brickbot uninstall --purge`: apaga também as pastas `.brickbot/` dos projetos.
     purge: bool,
 }
 
@@ -90,19 +90,19 @@ fn parse_args() -> Result<Args, String> {
             "uninstall" => args.uninstall = true,
             "soul" => args.soul = true,
             "-V" | "--version" => {
-                println!("bitclaw {}", app::update::VERSION);
+                println!("brickbot {}", app::update::VERSION);
                 std::process::exit(0);
             }
             "-h" | "--help" => {
-                println!("uso: bitclaw [--config A.toml] [--model M] [--url U] [--dir D] [--yes] [--no-color] [--no-mouse] [--think] [--plan] [--fresh] [--openrouter]");
-                println!("     bitclaw update     troca o binário pelo do último release");
-                println!("     bitclaw uninstall  apaga o binário e o resíduo (~/.config/bitclaw, restos de instalação); --yes não pergunta,");
-                println!("                        --purge apaga também as pastas .bitclaw/ dos projetos");
-                println!("     bitclaw openrouter configura o OpenRouter (chave, modelo); depois: bitclaw --openrouter");
-                println!("                        bitclaw openrouter status | logout");
-                println!("     bitclaw --fresh    abre como na primeira vez (estado global temporário; o seu não é tocado)");
-                println!("     bitclaw soul       refaz as perguntas do SOUL.md (quem o agente é para você)");
-                println!("     bitclaw --version");
+                println!("uso: brickbot [--config A.toml] [--model M] [--url U] [--dir D] [--yes] [--no-color] [--no-mouse] [--think] [--plan] [--fresh] [--openrouter]");
+                println!("     brickbot update     troca o binário pelo do último release");
+                println!("     brickbot uninstall  apaga o binário e o resíduo (~/.config/brickbot, restos de instalação); --yes não pergunta,");
+                println!("                        --purge apaga também as pastas .brickbot/ dos projetos");
+                println!("     brickbot openrouter configura o OpenRouter (chave, modelo); depois: brickbot --openrouter");
+                println!("                        brickbot openrouter status | logout");
+                println!("     brickbot --fresh    abre como na primeira vez (estado global temporário; o seu não é tocado)");
+                println!("     brickbot soul       refaz as perguntas do SOUL.md (quem o agente é para você)");
+                println!("     brickbot --version");
                 std::process::exit(0);
             }
             other => return Err(format!("argumento desconhecido: {other}")),
@@ -128,7 +128,7 @@ fn run() -> Result<(), String> {
     // `--fresh` vale até o fim do programa: ao sair, a pasta temporária é apagada.
     let _fresh = if args.fresh && !args.uninstall && !args.update {
         let f = app::update::start_fresh()?;
-        eprintln!("--fresh: estado global temporário em {} (apagado ao sair); o seu ~/.config/bitclaw não é tocado.", f.dir().display());
+        eprintln!("--fresh: estado global temporário em {} (apagado ao sair); o seu ~/.config/brickbot não é tocado.", f.dir().display());
         Some(f)
     } else {
         None
@@ -157,13 +157,13 @@ fn run() -> Result<(), String> {
     }
     let color = !args.no_color && std::env::var_os("NO_COLOR").is_none();
 
-    // `--openrouter`: o agente que `bitclaw openrouter` gerou, no lugar de `--config`.
+    // `--openrouter`: o agente que `brickbot openrouter` gerou, no lugar de `--config`.
     if args.openrouter {
         if args.config.is_some() {
             return Err("--openrouter e --config juntos: escolha um (--openrouter já usa o agente gerado)".into());
         }
         let path = app::openrouter_setup::config_path().filter(|p| p.is_file());
-        args.config = Some(path.ok_or("ainda não há agente do OpenRouter: rode `bitclaw openrouter` primeiro")?);
+        args.config = Some(path.ok_or("ainda não há agente do OpenRouter: rode `brickbot openrouter` primeiro")?);
     }
 
     let mut cfg = match &args.config {
@@ -207,7 +207,7 @@ fn run() -> Result<(), String> {
         Some(p) => skills::load_with_ignored(p)?,
         None => (Vec::new(), Vec::new()),
     };
-    // Skills baixadas com `/skill install` ficam em `.bitclaw/skills`, dentro do projeto. A do projeto
+    // Skills baixadas com `/skill install` ficam em `.brickbot/skills`, dentro do projeto. A do projeto
     // prevalece se o nome se repete.
     let (installed, installed_ignored) = app::skill_install::load_installed(&root)?;
     ignored.extend(installed_ignored);
@@ -226,7 +226,7 @@ fn run() -> Result<(), String> {
         app::header::model_line(&cfg.model.name, start_effort, &provider_label, &model_details, cfg.model.context_window),
     ];
     info.extend(provider.notices.iter().cloned());
-    // Versão nova no GitHub: vem do cache de `~/.config/bitclaw`, sem esperar a rede.
+    // Versão nova no GitHub: vem do cache de `~/.config/brickbot`, sem esperar a rede.
     info.extend(app::update::startup_notice());
     if args.plan {
         info.push("modo plano: só leitura, sem edição, criação, remoção nem scripts".into());
@@ -314,7 +314,7 @@ fn run() -> Result<(), String> {
     }
 }
 
-// O que a tela de boas-vindas mostra como conferido. Se o Ollama não responde, o BitClaw já parou
+// O que a tela de boas-vindas mostra como conferido. Se o Ollama não responde, o BrickBot já parou
 // antes com a instrução para iniciá-lo; aqui só chegam o provedor no ar e o resto.
 fn welcome_checks(provider: &str, model: &str, model_found: bool, root: &std::path::Path) -> Vec<app::tui::welcome::Check> {
     use app::tui::welcome::Check;
@@ -357,7 +357,7 @@ fn short_path(path: &std::path::Path, max: usize) -> String {
 fn build_session(cfg: &AgentConfig, client: Box<dyn ChatModel>, approver: Box<dyn Approver>, root: &std::path::Path, plan: bool, auto_yes: bool, persona: Option<&str>) -> Result<Session, String> {
     let tools = toolkit::registry_from_names(&cfg.tools).map_err(|e| format!("configuração: {e}"))?;
     let tools = if plan { tools.read_only() } else { tools };
-    // Cada decisão sobre alteração ou script fica registrada em `.bitclaw/approvals.jsonl`.
+    // Cada decisão sobre alteração ou script fica registrada em `.brickbot/approvals.jsonl`.
     let approver: Box<dyn Approver> = Box::new(app::receipts::Recorded::new(approver, root, auto_yes));
     let builder = Session::builder(cfg).model(client).approver(approver).tools(tools).hook(Box::new(toolkit::claims::FileClaims)).root(root);
     // Pistas anexadas à tarefa antes do turno (`retrieval` no TOML; sem a chave, só o índice de símbolos).

@@ -1,8 +1,8 @@
-//! `bitclaw update`: troca o binário instalado pela versão do último release do GitHub.
+//! `brickbot update`: troca o binário instalado pela versão do último release do GitHub.
 //!
 //! O contrato com o release (`.github/workflows/release.yml` e `install.sh` seguem o mesmo):
 //! - tag `vX.Y.Z`;
-//! - um arquivo por plataforma, `bitclaw-<target>.tar.gz`, com o binário `bitclaw` dentro;
+//! - um arquivo por plataforma, `brickbot-<target>.tar.gz`, com o binário `brickbot` dentro;
 //! - `SHA256SUMS`, no formato do `shasum -a 256` (`<hex>  <arquivo>`).
 //!
 //! A rede fica em `latest_tag` e `download`. O resto (versão, soma, extração e troca do binário) é
@@ -20,11 +20,11 @@ const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 
 // Endereços do GitHub. As variáveis existem para testar um release falso, não para uso comum.
 fn api_base() -> String {
-    std::env::var("BITCLAW_API_BASE").unwrap_or_else(|_| "https://api.github.com".into())
+    std::env::var("BRICKBOT_API_BASE").unwrap_or_else(|_| "https://api.github.com".into())
 }
 
 fn download_base() -> String {
-    std::env::var("BITCLAW_DOWNLOAD_BASE").unwrap_or_else(|_| format!("{REPOSITORY}/releases/download"))
+    std::env::var("BRICKBOT_DOWNLOAD_BASE").unwrap_or_else(|_| format!("{REPOSITORY}/releases/download"))
 }
 
 // `dono/repo` a partir do endereço do repositório.
@@ -44,7 +44,7 @@ pub fn target() -> Option<&'static str> {
 }
 
 pub fn asset_name(target: &str) -> String {
-    format!("bitclaw-{target}.tar.gz")
+    format!("brickbot-{target}.tar.gz")
 }
 
 // `v1.2.3` ou `1.2.3` em números. Sufixos (`-rc.1`) e partes não numéricas fazem a versão ser ignorada.
@@ -74,7 +74,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 fn http() -> Result<reqwest::blocking::Client, String> {
     reqwest::blocking::Client::builder()
-        .user_agent(format!("bitclaw/{VERSION}"))
+        .user_agent(format!("brickbot/{VERSION}"))
         .timeout(Duration::from_secs(60))
         .build()
         .map_err(|e| e.to_string())
@@ -123,12 +123,12 @@ pub fn install(archive: &[u8], sums: &str, asset: &str, exe: &Path, work: &Path)
     if !out.status.success() {
         return Err(format!("tar falhou: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
-    let fresh = work.join("bitclaw");
+    let fresh = work.join("brickbot");
     if !fresh.is_file() {
-        return Err(format!("{asset} não tem o binário bitclaw"));
+        return Err(format!("{asset} não tem o binário brickbot"));
     }
     let dir = exe.parent().ok_or("binário sem pasta")?;
-    let staged = dir.join(".bitclaw.update");
+    let staged = dir.join(".brickbot.update");
     fs::copy(&fresh, &staged).map_err(|e| format!("não consegui escrever em {}: {e}", dir.display()))?;
     #[cfg(unix)]
     {
@@ -142,7 +142,7 @@ pub fn install(archive: &[u8], sums: &str, asset: &str, exe: &Path, work: &Path)
 }
 
 fn work_dir() -> PathBuf {
-    std::env::temp_dir().join(format!("bitclaw-update-{}", std::process::id()))
+    std::env::temp_dir().join(format!("brickbot-update-{}", std::process::id()))
 }
 
 // O comando inteiro. Devolve o texto para o terminal.
@@ -152,7 +152,7 @@ pub fn run() -> Result<String, String> {
     })?;
     let tag = latest_tag(Duration::from_secs(15))?;
     if !is_newer(&tag, VERSION) {
-        return Ok(format!("bitclaw {VERSION} já é a versão mais nova (último release: {tag})."));
+        return Ok(format!("brickbot {VERSION} já é a versão mais nova (último release: {tag})."));
     }
     let exe = std::env::current_exe().and_then(|p| p.canonicalize()).map_err(|e| format!("não achei o próprio binário: {e}"))?;
     let asset = asset_name(target);
@@ -163,7 +163,7 @@ pub fn run() -> Result<String, String> {
     let result = install(&archive, &sums, &asset, &exe, &work);
     let _ = fs::remove_dir_all(&work);
     result?;
-    Ok(format!("bitclaw atualizado de {VERSION} para {tag} em {}.", exe.display()))
+    Ok(format!("brickbot atualizado de {VERSION} para {tag} em {}.", exe.display()))
 }
 
 // ---- Aviso de versão nova ----
@@ -190,27 +190,27 @@ impl Drop for Fresh {
 }
 
 // Liga o modo `--fresh`: um estado global novo e vazio, como o de quem acabou de instalar. O
-// `~/.config/bitclaw` de verdade não é lido nem tocado.
+// `~/.config/brickbot` de verdade não é lido nem tocado.
 //
 // O caminho entra pela variável `XDG_CONFIG_HOME`, que `config_dir` já lê. Assim não há estado global
 // no programa. Só pode ser chamada antes de qualquer thread existir: `set_var` não é seguro depois disso.
 pub fn start_fresh() -> Result<Fresh, String> {
-    let root = std::env::temp_dir().join(format!("bitclaw-fresh-{}", std::process::id()));
-    let dir = root.join("bitclaw");
+    let root = std::env::temp_dir().join(format!("brickbot-fresh-{}", std::process::id()));
+    let dir = root.join("brickbot");
     fs::create_dir_all(&dir).map_err(|e| format!("não consegui criar {}: {e}", dir.display()))?;
     // SAFETY: o `main` ainda não criou nenhuma thread quando esta função roda (ver `run` em main.rs).
     unsafe { std::env::set_var("XDG_CONFIG_HOME", &root) };
     Ok(Fresh(dir))
 }
 
-// Pasta do estado global do BitClaw (fora de qualquer projeto): `$XDG_CONFIG_HOME/bitclaw` ou
-// `~/.config/bitclaw`. `None` sem `HOME`.
+// Pasta do estado global do BrickBot (fora de qualquer projeto): `$XDG_CONFIG_HOME/brickbot` ou
+// `~/.config/brickbot`. `None` sem `HOME`.
 pub fn config_dir() -> Option<PathBuf> {
     let base = match std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
         Some(x) => PathBuf::from(x),
         None => PathBuf::from(std::env::var_os("HOME")?).join(".config"),
     };
-    Some(base.join("bitclaw"))
+    Some(base.join("brickbot"))
 }
 
 fn now_secs() -> u64 {
@@ -225,14 +225,14 @@ fn read_check(cache: Option<&str>, now: u64, current: &str) -> (Option<String>, 
     let notice = v["latest"]
         .as_str()
         .filter(|latest| is_newer(latest, current))
-        .map(|latest| format!("versão {latest} disponível (você tem {current}): rode bitclaw update"));
+        .map(|latest| format!("versão {latest} disponível (você tem {current}): rode brickbot update"));
     (notice, due)
 }
 
 // Aviso de versão nova para o cabeçalho. Desligado em build de desenvolvimento e com
-// `BITCLAW_NO_UPDATE_CHECK`, porque é uma chamada de rede que o usuário não pediu.
+// `BRICKBOT_NO_UPDATE_CHECK`, porque é uma chamada de rede que o usuário não pediu.
 pub fn startup_notice() -> Option<String> {
-    if cfg!(debug_assertions) || std::env::var_os("BITCLAW_NO_UPDATE_CHECK").is_some() || target().is_none() {
+    if cfg!(debug_assertions) || std::env::var_os("BRICKBOT_NO_UPDATE_CHECK").is_some() || target().is_none() {
         return None;
     }
     let path = config_dir()?.join(CHECK_FILE);
@@ -261,7 +261,7 @@ mod tests {
         assert_eq!(read_check(None, 10 * day, "0.1.0"), (None, true), "sem cache: consulta");
         let fresh = r#"{"checked": 1000, "latest": "v0.2.0"}"#;
         let (notice, due) = read_check(Some(fresh), 1000 + 60, "0.1.0");
-        assert_eq!(notice.as_deref(), Some("versão v0.2.0 disponível (você tem 0.1.0): rode bitclaw update"));
+        assert_eq!(notice.as_deref(), Some("versão v0.2.0 disponível (você tem 0.1.0): rode brickbot update"));
         assert!(!due, "consultou há um minuto");
         assert!(read_check(Some(fresh), 1000 + day, "0.1.0").1, "um dia depois, consulta de novo");
         assert_eq!(read_check(Some(fresh), 1060, "0.2.0").0, None, "já atualizado: sem aviso");
@@ -273,24 +273,24 @@ mod tests {
     fn config_dir_follows_xdg_or_home() {
         // Só o formato: as variáveis do processo são compartilhadas entre testes.
         if let Some(dir) = config_dir() {
-            assert!(dir.ends_with("bitclaw"), "{}", dir.display());
+            assert!(dir.ends_with("brickbot"), "{}", dir.display());
         }
     }
 
     fn tempdir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("bitclaw-update-test-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brickbot-update-test-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
     }
 
-    // Um release falso: `bitclaw` com `content`, empacotado com o tar do sistema.
+    // Um release falso: `brickbot` com `content`, empacotado com o tar do sistema.
     fn archive(dir: &Path, content: &str) -> Vec<u8> {
         let src = dir.join("src");
         fs::create_dir_all(&src).unwrap();
-        fs::write(src.join("bitclaw"), content).unwrap();
+        fs::write(src.join("brickbot"), content).unwrap();
         let out = dir.join("a.tar.gz");
-        assert!(Command::new("tar").arg("-czf").arg(&out).arg("-C").arg(&src).arg("bitclaw").status().unwrap().success());
+        assert!(Command::new("tar").arg("-czf").arg(&out).arg("-C").arg(&src).arg("brickbot").status().unwrap().success());
         fs::read(out).unwrap()
     }
 
@@ -306,48 +306,48 @@ mod tests {
 
     #[test]
     fn the_sum_is_found_by_asset_name() {
-        let sums = "aaa  bitclaw-x86_64-unknown-linux-gnu.tar.gz\nbbb *bitclaw-aarch64-apple-darwin.tar.gz\n";
-        assert_eq!(expected_sum(sums, "bitclaw-aarch64-apple-darwin.tar.gz"), Some("bbb"));
-        assert_eq!(expected_sum(sums, "bitclaw-x86_64-unknown-linux-gnu.tar.gz"), Some("aaa"));
-        assert_eq!(expected_sum(sums, "bitclaw-outro.tar.gz"), None);
+        let sums = "aaa  brickbot-x86_64-unknown-linux-gnu.tar.gz\nbbb *brickbot-aarch64-apple-darwin.tar.gz\n";
+        assert_eq!(expected_sum(sums, "brickbot-aarch64-apple-darwin.tar.gz"), Some("bbb"));
+        assert_eq!(expected_sum(sums, "brickbot-x86_64-unknown-linux-gnu.tar.gz"), Some("aaa"));
+        assert_eq!(expected_sum(sums, "brickbot-outro.tar.gz"), None);
     }
 
     #[test]
     fn this_platform_has_an_asset_name() {
         // Os testes rodam nas plataformas do release (macOS e Linux, arm64 e x86_64).
         let t = target().expect("plataforma sem release");
-        assert!(asset_name(t).starts_with("bitclaw-") && asset_name(t).ends_with(".tar.gz"));
-        assert_eq!(slug(), "Gabrielfernandes7/bitclaw");
+        assert!(asset_name(t).starts_with("brickbot-") && asset_name(t).ends_with(".tar.gz"));
+        assert_eq!(slug(), "Gabrielfernandes7/brickbot");
     }
 
     #[test]
     fn install_swaps_the_binary_when_the_sum_matches() {
         let dir = tempdir("ok");
         let data = archive(&dir, "#!/bin/sh\necho nova\n");
-        let exe = dir.join("bin/bitclaw");
+        let exe = dir.join("bin/brickbot");
         fs::create_dir_all(exe.parent().unwrap()).unwrap();
         fs::write(&exe, "velha").unwrap();
-        let sums = format!("{}  bitclaw-t.tar.gz\n", sha256_hex(&data));
-        install(&data, &sums, "bitclaw-t.tar.gz", &exe, &dir.join("work")).unwrap();
+        let sums = format!("{}  brickbot-t.tar.gz\n", sha256_hex(&data));
+        install(&data, &sums, "brickbot-t.tar.gz", &exe, &dir.join("work")).unwrap();
         assert_eq!(fs::read_to_string(&exe).unwrap(), "#!/bin/sh\necho nova\n");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(fs::metadata(&exe).unwrap().permissions().mode() & 0o111, 0o111, "executável");
         }
-        assert!(!dir.join("bin/.bitclaw.update").exists(), "não deixa o arquivo temporário");
+        assert!(!dir.join("bin/.brickbot.update").exists(), "não deixa o arquivo temporário");
     }
 
     #[test]
     fn install_refuses_a_wrong_sum_and_keeps_the_old_binary() {
         let dir = tempdir("bad");
         let data = archive(&dir, "nova");
-        let exe = dir.join("bitclaw");
+        let exe = dir.join("brickbot");
         fs::write(&exe, "velha").unwrap();
-        let err = install(&data, &format!("{}  bitclaw-t.tar.gz", "0".repeat(64)), "bitclaw-t.tar.gz", &exe, &dir.join("w")).unwrap_err();
+        let err = install(&data, &format!("{}  brickbot-t.tar.gz", "0".repeat(64)), "brickbot-t.tar.gz", &exe, &dir.join("w")).unwrap_err();
         assert!(err.contains("não confere") && err.contains("Nada foi trocado"), "{err}");
         assert_eq!(fs::read_to_string(&exe).unwrap(), "velha");
-        let missing = install(&data, "", "bitclaw-t.tar.gz", &exe, &dir.join("w")).unwrap_err();
+        let missing = install(&data, "", "brickbot-t.tar.gz", &exe, &dir.join("w")).unwrap_err();
         assert!(missing.contains("SHA256SUMS não tem"), "{missing}");
     }
 }

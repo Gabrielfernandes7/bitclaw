@@ -12,8 +12,8 @@ use super::*;
 use ratatui_textarea::CursorMove;
 use super::print::{clip_line, harness_note, mark_reply, receipt};
 use super::theme::*;
-use bitclaw::agent::{INTERRUPTED, TurnReport};
-use bitclaw::tools::Preview;
+use brickbot::agent::{INTERRUPTED, TurnReport};
+use brickbot::tools::Preview;
 
 // O download de uma skill (`/skill install`). A `App` cria a thread: o estado só diz o que pediu.
 pub(super) enum SkillJob {
@@ -87,7 +87,7 @@ pub(super) struct AppState {
     // O que fazer ao sair da interface (`/restart-dev`, `/welcome-dev`, `/openrouter`); ver `Next`.
     pub(super) next: Next,
     pub(super) skill_pending: Option<Staged>,
-    // Avisos fora da janela (`/notify`, `BITCLAW_NOTIFY=1`) e se o terminal está em foco. `None`: o
+    // Avisos fora da janela (`/notify`, `BRICKBOT_NOTIFY=1`) e se o terminal está em foco. `None`: o
     // terminal ainda não disse (ou não informa foco), e o aviso sai, já que foi pedido.
     pub(super) notify: bool,
     pub(super) focused: Option<bool>,
@@ -143,7 +143,7 @@ impl AppState {
             group: None,
             next: Next::Quit,
             skill_pending: None,
-            notify: std::env::var("BITCLAW_NOTIFY").is_ok_and(|v| !v.is_empty() && v != "0"),
+            notify: std::env::var("BRICKBOT_NOTIFY").is_ok_and(|v| !v.is_empty() && v != "0"),
             focused: None,
             outbox: Outbox::default(),
             width: 80,

@@ -1,10 +1,10 @@
 //! Tipos de estado da interface: a configuração de entrada, o turno em andamento e o que fazer ao sair.
 //! Não tem I/O nem terminal; é o que as outras partes da TUI leem e mudam.
 
-use bitclaw::agent::ChatModel;
-use bitclaw::core::options::{Options, SharedOptions};
-use bitclaw::models::{ModelCatalog, ModelInfo, SharedEffort};
-use bitclaw::skills::{Disabled, Skill};
+use brickbot::agent::ChatModel;
+use brickbot::core::options::{Options, SharedOptions};
+use brickbot::models::{ModelCatalog, ModelInfo, SharedEffort};
+use brickbot::skills::{Disabled, Skill};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -127,6 +127,6 @@ pub(super) enum Next {
     Restart,
     // `/welcome-dev`: reabre com a tela de boas-vindas.
     Welcome,
-    // `/openrouter`: roda o fluxo de `bitclaw openrouter` no terminal e reabre com o agente gerado.
+    // `/openrouter`: roda o fluxo de `brickbot openrouter` no terminal e reabre com o agente gerado.
     OpenRouter,
 }

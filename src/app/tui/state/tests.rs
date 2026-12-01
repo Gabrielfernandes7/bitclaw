@@ -1,6 +1,6 @@
 use super::*;
 use crate::app::tui::tests::settings;
-use bitclaw::skills::Skill;
+use brickbot::skills::Skill;
 
 // Estado de teste: sem terminal, sem threads. Tudo o que estes testes exercitam é o modelo.
 fn state() -> AppState {

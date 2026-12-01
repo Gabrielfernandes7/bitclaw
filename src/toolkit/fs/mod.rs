@@ -29,7 +29,7 @@ pub use list_dir::ListDir;
 pub use mentions::FileMentions;
 pub use read_file::ReadFile;
 
-pub(crate) const BACKUP_DIR: &str = ".bitclaw/backup";
+pub(crate) const BACKUP_DIR: &str = ".brickbot/backup";
 
 #[cfg(test)]
 mod tests;

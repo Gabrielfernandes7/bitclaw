@@ -1,15 +1,15 @@
-//! `bitclaw openrouter`: configura o OpenRouter em três passos (chave, modelo, arquivo do agente) e deixa
-//! `bitclaw --openrouter` pronto para usar. `bitclaw openrouter status` confere o que está em vigor e
-//! `bitclaw openrouter logout` desfaz.
+//! `brickbot openrouter`: configura o OpenRouter em três passos (chave, modelo, arquivo do agente) e deixa
+//! `brickbot --openrouter` pronto para usar. `brickbot openrouter status` confere o que está em vigor e
+//! `brickbot openrouter logout` desfaz.
 //!
 //! A chave é lida sem aparecer na tela, conferida no OpenRouter e, se a pessoa quiser, guardada em
-//! `~/.config/bitclaw/openrouter.key` com permissão só do dono. Ela nunca vai para o TOML (que é versionado):
-//! o agente gerado, `~/.config/bitclaw/openrouter.toml`, só leva o nome da variável. A variável
+//! `~/.config/brickbot/openrouter.key` com permissão só do dono. Ela nunca vai para o TOML (que é versionado):
+//! o agente gerado, `~/.config/brickbot/openrouter.toml`, só leva o nome da variável. A variável
 //! `OPENROUTER_API_KEY` sempre vale mais que o arquivo.
 
-use bitclaw::core::error::Error;
-use bitclaw::adapters::openrouter::{Account, ApiKey, DEFAULT_BASE_URL, DEFAULT_KEY_ENV, OpenRouterCatalog, check_key};
-use bitclaw::models::{ModelCatalog, ModelInfo};
+use brickbot::core::error::Error;
+use brickbot::adapters::openrouter::{Account, ApiKey, DEFAULT_BASE_URL, DEFAULT_KEY_ENV, OpenRouterCatalog, check_key};
+use brickbot::models::{ModelCatalog, ModelInfo};
 use std::fs;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -30,7 +30,7 @@ pub fn key_path() -> Option<PathBuf> {
     super::update::config_dir().map(|d| d.join("openrouter.key"))
 }
 
-// A chave em vigor: a variável `var` ou, sem ela, a guardada por `bitclaw openrouter`.
+// A chave em vigor: a variável `var` ou, sem ela, a guardada por `brickbot openrouter`.
 pub fn api_key(var: &str) -> Result<ApiKey, Error> {
     ApiKey::from_env_or_file(var, key_path().as_deref())
 }
@@ -69,7 +69,7 @@ fn window_label(m: &ModelInfo) -> String {
 // O agente do OpenRouter com o modelo e a janela escolhidos. Só muda `name` e `context_window` de `[model]`.
 pub fn render_config(template: &str, model: &str, window: Option<usize>) -> String {
     let window = window.map_or(DEFAULT_WINDOW, |w| w.clamp(8192, MAX_WINDOW));
-    let mut out = String::from("# Gerado por `bitclaw openrouter`. Rode com: bitclaw --openrouter\n# A chave NÃO fica aqui: vem da variável abaixo ou de ~/.config/bitclaw/openrouter.key.\n");
+    let mut out = String::from("# Gerado por `brickbot openrouter`. Rode com: brickbot --openrouter\n# A chave NÃO fica aqui: vem da variável abaixo ou de ~/.config/brickbot/openrouter.key.\n");
     let mut in_model = false;
     let mut header = true;
     for line in template.lines() {
@@ -170,7 +170,7 @@ fn step_key(
     writeln!(out, "1/3 Chave de API").map_err(w)?;
     let in_env = std::env::var(&ctx.var).is_ok_and(|v| !v.trim().is_empty());
     if let Ok(key) = ApiKey::from_env_or_file(&ctx.var, Some(&ctx.key_file())) {
-        let from = if in_env { format!("da variável {}", ctx.var) } else { "guardada em ~/.config/bitclaw/openrouter.key".into() };
+        let from = if in_env { format!("da variável {}", ctx.var) } else { "guardada em ~/.config/brickbot/openrouter.key".into() };
         match net.account(&key) {
             Ok(a) => {
                 writeln!(out, "    usando a chave {from}: {}", describe(&a)).map_err(w)?;
@@ -261,7 +261,7 @@ pub fn run_with(
     let w = |e: io::Error| e.to_string();
     writeln!(out, "OpenRouter em três passos. Nada é gravado antes do fim.").map_err(w)?;
     let (key, typed) = step_key(ctx, input, out, secret, net)?;
-    let save = typed && yes(&ask(input, out, "    Guardar a chave em ~/.config/bitclaw/openrouter.key (só você lê)? [S/n] ")?, true);
+    let save = typed && yes(&ask(input, out, "    Guardar a chave em ~/.config/brickbot/openrouter.key (só você lê)? [S/n] ")?, true);
     let model = step_model(ApiKey::from_value(key.expose_for_saving()).ok_or("chave vazia")?, input, out, net)?;
 
     writeln!(out, "3/3 Gravando").map_err(w)?;
@@ -275,7 +275,7 @@ pub fn run_with(
     writeln!(out, "    agente gravado em {} (modelo {})", ctx.config_file().display(), model.id).map_err(w)?;
 
     let how_key = if save || !typed { String::new() } else { format!("\nA chave não foi guardada: exporte `export {}=...` antes de abrir.", ctx.var) };
-    Ok(format!("Pronto. Abra com: bitclaw --openrouter{how_key}\nTrocar de modelo depois: /model dentro do BitClaw, ou rode `bitclaw openrouter` de novo."))
+    Ok(format!("Pronto. Abra com: brickbot --openrouter{how_key}\nTrocar de modelo depois: /model dentro do BrickBot, ou rode `brickbot openrouter` de novo."))
 }
 
 // Lê a chave sem ecoar: modo raw do terminal, um `*` por caractere. Sem terminal (pipe), lê uma linha de `input`
@@ -324,21 +324,21 @@ pub fn read_secret(input: &mut dyn BufRead, out: &mut dyn Write) -> io::Result<S
     }
 }
 
-// `bitclaw openrouter`
+// `brickbot openrouter`
 pub fn run() -> Result<String, String> {
     let dir = super::update::config_dir().ok_or("sem HOME: não sei onde gravar")?;
     let ctx = Ctx { dir, var: DEFAULT_KEY_ENV.into() };
     run_with(&ctx, &mut io::stdin().lock(), &mut io::stdout(), &mut read_secret, &Live)
 }
 
-// `bitclaw openrouter status`
+// `brickbot openrouter status`
 pub fn status() -> Result<String, String> {
     let var = DEFAULT_KEY_ENV;
     let mut lines = Vec::new();
     let in_env = std::env::var(var).is_ok_and(|v| !v.trim().is_empty());
     match api_key(var) {
         Ok(key) => {
-            let from = if in_env { format!("variável {var}") } else { "arquivo ~/.config/bitclaw/openrouter.key".to_string() };
+            let from = if in_env { format!("variável {var}") } else { "arquivo ~/.config/brickbot/openrouter.key".to_string() };
             lines.push(match Live.account(&key) {
                 Ok(a) => format!("chave: ok ({from}): {}", describe(&a)),
                 Err(e) => format!("chave: {from} NÃO passou: {e}"),
@@ -353,14 +353,14 @@ pub fn status() -> Result<String, String> {
                 .and_then(|t| t.parse::<toml::Table>().ok())
                 .and_then(|t| t.get("model")?.get("name")?.as_str().map(String::from))
                 .unwrap_or_else(|| "?".into());
-            format!("agente: {} (modelo {model}). Abra com: bitclaw --openrouter", p.display())
+            format!("agente: {} (modelo {model}). Abra com: brickbot --openrouter", p.display())
         }
-        None => "agente: ainda não há. Rode `bitclaw openrouter`.".into(),
+        None => "agente: ainda não há. Rode `brickbot openrouter`.".into(),
     });
     Ok(lines.join("\n"))
 }
 
-// `bitclaw openrouter logout`: apaga a chave guardada e o agente gerado. A variável de ambiente não é tocada.
+// `brickbot openrouter logout`: apaga a chave guardada e o agente gerado. A variável de ambiente não é tocada.
 pub fn logout() -> Result<String, String> {
     let mut gone = Vec::new();
     for p in [key_path(), config_path()].into_iter().flatten() {
@@ -379,7 +379,7 @@ pub fn logout() -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bitclaw::models::{ModelCapabilities, Reasoning};
+    use brickbot::models::{ModelCapabilities, Reasoning};
     use std::io::Cursor;
 
     fn model(id: &str, window: Option<usize>) -> ModelInfo {
@@ -396,14 +396,14 @@ mod tests {
     }
 
     impl Net for Fake {
-        fn account(&self, key: &ApiKey) -> Result<Account, bitclaw::core::error::Error> {
+        fn account(&self, key: &ApiKey) -> Result<Account, brickbot::core::error::Error> {
             if key.expose_for_saving() == self.valid {
                 Ok(Account { label: Some("teste".into()), usage: 1.0, limit: Some(4.0), free_tier: false })
             } else {
                 Err(Error::Auth("o OpenRouter recusou a chave (HTTP 401): ela está certa e ativa?".into()))
             }
         }
-        fn models(&self, _: ApiKey) -> Result<Vec<ModelInfo>, bitclaw::core::error::Error> {
+        fn models(&self, _: ApiKey) -> Result<Vec<ModelInfo>, brickbot::core::error::Error> {
             Ok(self.models.clone())
         }
     }
@@ -421,14 +421,14 @@ mod tests {
     }
 
     fn temp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("bitclaw-or-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("brickbot-or-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
     }
 
     fn go(dir: &Path, typed_key: &str, answers: &str) -> (Result<String, String>, String) {
-        let ctx = Ctx { dir: dir.to_path_buf(), var: "BITCLAW_TESTE_OR_SEM_VARIAVEL".into() };
+        let ctx = Ctx { dir: dir.to_path_buf(), var: "BRICKBOT_TESTE_OR_SEM_VARIAVEL".into() };
         let mut out = Vec::new();
         let key = typed_key.to_string();
         let r = run_with(&ctx, &mut Cursor::new(answers.to_string()), &mut out, &mut |_, _| Ok(key.clone()), &fake());
@@ -448,13 +448,13 @@ mod tests {
     #[test]
     fn the_config_changes_only_the_model_name_and_the_window() {
         let text = render_config(TEMPLATE, "acme/grande", Some(1_000_000));
-        assert!(text.starts_with("# Gerado por `bitclaw openrouter`"));
+        assert!(text.starts_with("# Gerado por `brickbot openrouter`"));
         assert!(text.contains("name = \"acme/grande\"") && !text.contains("baidu/ernie"));
         assert!(text.contains("context_window = 131072"), "janela limitada ao teto");
-        assert!(text.contains("name = \"BitClaw\""), "o nome do agente não muda");
+        assert!(text.contains("name = \"BrickBot\""), "o nome do agente não muda");
         assert!(text.contains("api_key_env = \"OPENROUTER_API_KEY\"") && !text.contains("sk-"));
         // O resultado ainda é um agente válido.
-        bitclaw::config::AgentConfig::from_toml(&text).expect("configuração válida");
+        brickbot::config::AgentConfig::from_toml(&text).expect("configuração válida");
         assert!(render_config(TEMPLATE, "m/x", None).contains("context_window = 32768"));
     }
 
@@ -464,7 +464,7 @@ mod tests {
         // chave boa; guardar (Enter = S); escolher o 2º da lista.
         let (r, out) = go(&dir, "sk-or-boa", "\n2\n");
         let msg = r.unwrap();
-        assert!(msg.contains("bitclaw --openrouter"), "{msg}");
+        assert!(msg.contains("brickbot --openrouter"), "{msg}");
         assert!(out.contains("crédito restante US$ 3.00"), "{out}");
         assert!(!out.contains("sk-or-boa"), "a chave nunca aparece na saída: {out}");
         let saved = fs::read_to_string(dir.join("openrouter.key")).unwrap();
@@ -485,7 +485,7 @@ mod tests {
         let (r, _) = go(&dir, "sk-or-boa", "n\n\n");
         let msg = r.unwrap();
         assert!(!dir.join("openrouter.key").exists());
-        assert!(msg.contains("export OPENROUTER_API_KEY") || msg.contains("export BITCLAW_TESTE_OR_SEM_VARIAVEL"), "{msg}");
+        assert!(msg.contains("export OPENROUTER_API_KEY") || msg.contains("export BRICKBOT_TESTE_OR_SEM_VARIAVEL"), "{msg}");
         assert!(dir.join("openrouter.toml").exists());
     }
 

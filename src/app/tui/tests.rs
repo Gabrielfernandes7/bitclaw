@@ -1,20 +1,20 @@
 //! Testes de desenho da interface: a tela inteira, a conversa, os painéis e o mascote.
 
 use super::*;
-use bitclaw::models::{Effort, ModelCapabilities};
-use bitclaw::models::ModelCatalog;
-use bitclaw::core::options::Options;
-use bitclaw::skills::Skill;
+use brickbot::models::{Effort, ModelCapabilities};
+use brickbot::models::ModelCatalog;
+use brickbot::core::options::Options;
+use brickbot::skills::Skill;
 use crate::app::tui::theme::KEYWORD;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
-use bitclaw::skills;
+use brickbot::skills;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 
     pub(super) fn settings(auto_yes: bool) -> Settings {
         Settings {
-            title: "BitClaw".into(),
+            title: "BrickBot".into(),
             info: vec![],
             provider: "Ollama".into(),
             details: String::new(),
@@ -165,7 +165,7 @@ use ratatui::backend::TestBackend;
 
     #[test]
     fn the_alert_is_a_notification_or_the_bell_on_terminal_app() {
-        assert_eq!(alert_sequence(Some("iTerm.app"), "BitClaw: pronto"), "\x1b]9;BitClaw: pronto\x07");
+        assert_eq!(alert_sequence(Some("iTerm.app"), "BrickBot: pronto"), "\x1b]9;BrickBot: pronto\x07");
         assert_eq!(alert_sequence(None, "a\x07b\x1b]c"), "\x1b]9;ab]c\x07", "controle não fecha a sequência");
         assert_eq!(alert_sequence(Some("Apple_Terminal"), "x"), "\x07");
     }
@@ -185,7 +185,7 @@ use ratatui::backend::TestBackend;
     struct StaticCatalog(Vec<ModelInfo>);
 
     impl ModelCatalog for StaticCatalog {
-        fn list(&self) -> Result<Vec<ModelInfo>, bitclaw::core::error::Error> {
+        fn list(&self) -> Result<Vec<ModelInfo>, brickbot::core::error::Error> {
             Ok(self.0.clone())
         }
     }
@@ -525,7 +525,7 @@ use ratatui::backend::TestBackend;
         assert_eq!(rows[0], "a conversa continua visível", "{rows:?}");
         let rule = 30 - STATUS_PANEL_ROWS as usize - 1;
         assert!(rows[rule].starts_with('─'), "uma régua separa o painel da conversa: {rows:?}");
-        assert!(rows[rule + 1].contains("BitClaw"), "{rows:?}");
+        assert!(rows[rule + 1].contains("BrickBot"), "{rows:?}");
         assert_eq!(rows.iter().filter(|r| r.contains("██")).count(), 0, "nenhum mascote no painel: {rows:?}");
     }
 
@@ -640,7 +640,7 @@ use ratatui::backend::TestBackend;
                 assert_eq!(&glyph, art, "{w}x{h}, linha {i} do mascote: {line:?}");
                 assert!(rest.trim().is_empty() || (rest.starts_with("  ") && !rest[2..].starts_with(' ')), "{w}x{h}: texto logo depois do mascote: {line:?}");
             }
-            assert!(row(TOP_GAP).contains("BitClaw") && row(TOP_GAP + 2).contains("m:1b"), "{w}x{h}");
+            assert!(row(TOP_GAP).contains("BrickBot") && row(TOP_GAP + 2).contains("m:1b"), "{w}x{h}");
         }
     }
 
@@ -658,7 +658,7 @@ use ratatui::backend::TestBackend;
             assert_eq!(row.spans[1].content, " ".repeat(GRAPHIC_GAP), "3 espaços de margem entre mascote e texto");
         }
         let full = lines[TOP_GAP as usize].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
-        assert!(full.contains("BitClaw"));
+        assert!(full.contains("BrickBot"));
     }
 
     #[test]

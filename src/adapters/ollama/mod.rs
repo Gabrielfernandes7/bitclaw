@@ -1,5 +1,5 @@
 //! Adaptador do Ollama: traduz o núcleo (modelos, esforço, ferramentas) para a API `/api/chat`.
-//! Tudo que é específico do Ollama fica aqui; o resto do BitClaw não sabe que ele existe.
+//! Tudo que é específico do Ollama fica aqui; o resto do BrickBot não sabe que ele existe.
 
 mod constrained;
 mod options;

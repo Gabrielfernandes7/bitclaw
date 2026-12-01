@@ -1,4 +1,4 @@
-//! A tela do SOUL em tela cheia: o BitClaw feliz com o coração que pulsa, centralizado, e as cinco
+//! A tela do SOUL em tela cheia: o BrickBot feliz com o coração que pulsa, centralizado, e as cinco
 //! perguntas uma de cada vez embaixo dele, no mesmo estilo da tela de boas-vindas. Só aparece num
 //! terminal de verdade e com a janela de tamanho razoável; sem isso, `soul.rs` pergunta por linhas.
 //!

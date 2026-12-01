@@ -1,13 +1,13 @@
-//! Processos filhos (scripts, comandos, `cargo check`) e o que acontece com eles quando o BitClaw termina.
+//! Processos filhos (scripts, comandos, `cargo check`) e o que acontece com eles quando o BrickBot termina.
 //!
 //! Cada filho roda num grupo de processos próprio (`process_group(0)`), para que o prazo mate também o
 //! que ele iniciou. Só que esse grupo fica fora do alcance do terminal: ao fechar a janela, o SIGHUP
-//! não chega até ele. Por isso o BitClaw guarda os grupos vivos e os encerra:
+//! não chega até ele. Por isso o BrickBot guarda os grupos vivos e os encerra:
 //!
 //! - ao sair pelo caminho normal ou por panic (`Guard`, no `main`);
 //! - ao receber SIGHUP, SIGINT ou SIGTERM (o tratador mata os grupos e repete o sinal, para o código de saída ficar certo).
 //!
-//! Não há como cobrir SIGKILL no próprio BitClaw: nenhum processo consegue tratar esse sinal. Nesse caso
+//! Não há como cobrir SIGKILL no próprio BrickBot: nenhum processo consegue tratar esse sinal. Nesse caso
 //! o prazo continua sendo o limite, e o filho sobra no máximo o tempo que faltava para ele.
 
 use std::sync::atomic::{AtomicU32, Ordering};

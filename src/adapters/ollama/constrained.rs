@@ -3,7 +3,7 @@
 //! resposta final. Para um modelo de ~1B, que erra o JSON e o nome da ferramenta, isso troca
 //! "torcer para sair certo" por "não tem como sair errado".
 //!
-//! O resto do BitClaw não percebe: a resposta volta como mensagem com `tool_calls`, igual à nativa.
+//! O resto do BrickBot não percebe: a resposta volta como mensagem com `tool_calls`, igual à nativa.
 
 use crate::core::tool::ToolSpec;
 use serde_json::{json, Value};

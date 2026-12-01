@@ -1,4 +1,4 @@
-//! Interface de terminal do BitClaw, com ratatui em tela cheia, como o Claude Code.
+//! Interface de terminal do BrickBot, com ratatui em tela cheia, como o Claude Code.
 //!
 //! Tela alternativa: o que estava no terminal (o `cargo run`, o shell) some ao abrir e volta ao sair.
 //! A conversa, com o mascote e o cabeçalho como primeiras linhas, ocupa a parte de cima e rola com a
@@ -36,10 +36,10 @@ use self::mention::Mention;
 use self::view::*;
 use self::worker::{Command, UiEvent, worker};
 use self::theme::{GRAY, fg};
-use bitclaw::models::{ModelInfo, Reasoning};
-use bitclaw::context::Usage;
-use bitclaw::session::Session;
-use bitclaw::tools::Approver;
+use brickbot::models::{ModelInfo, Reasoning};
+use brickbot::context::Usage;
+use brickbot::session::Session;
+use brickbot::tools::Approver;
 use crate::app::skill_install::{self, Staged};
 use self::transcript::{Point, Selection, Transcript};
 use crossterm::event::{
@@ -146,13 +146,13 @@ where
         match app.state.next {
             Next::Quit => {}
             Next::Restart => return Err(restart::exec_self(&[], restart::own_args())),
-            Next::Welcome => return Err(restart::exec_self(&[("BITCLAW_WELCOME", "1")], restart::own_args())),
+            Next::Welcome => return Err(restart::exec_self(&[("BRICKBOT_WELCOME", "1")], restart::own_args())),
             Next::OpenRouter => match crate::app::openrouter_setup::run() {
                 Ok(msg) => {
                     println!("{msg}");
                     return Err(restart::exec_self(&[], restart::openrouter_args()));
                 }
-                Err(e) => println!("OpenRouter não configurado: {e}\nRode `bitclaw --openrouter` depois de `bitclaw openrouter`."),
+                Err(e) => println!("OpenRouter não configurado: {e}\nRode `brickbot --openrouter` depois de `brickbot openrouter`."),
             },
         }
     }

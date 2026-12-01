@@ -1,12 +1,12 @@
 [package]
-name = "bitclaw"
+name = "brickbot"
 version = "0.2.1"
 edition = "2024"
 description = "Agente de código local para modelos pequenos, no terminal"
-repository = "https://github.com/Gabrielfernandes7/bitclaw"
+repository = "https://github.com/Gabrielfernandes7/brickbot"
 license-file = "LICENSE"
 
-# `default` é o BitClaw completo (o binário). Quem usa só o núcleo como biblioteca compila com
+# `default` é o BrickBot completo (o binário). Quem usa só o núcleo como biblioteca compila com
 # `default-features = false`: sem terminal, sem imagem e sem rede.
 [features]
 default = ["app"]
@@ -16,7 +16,7 @@ http = ["dep:reqwest"]
 app = ["http", "dep:crossterm", "dep:ratatui", "dep:ratatui-textarea", "dep:ratatui-image", "dep:image", "dep:resvg"]
 
 [[bin]]
-name = "bitclaw"
+name = "brickbot"
 path = "src/main.rs"
 required-features = ["app"]
 

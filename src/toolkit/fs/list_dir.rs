@@ -46,7 +46,7 @@ fn list_dir(root: &Path, args: &Value) -> Result<String, Error> {
             let name = e.file_name().to_string_lossy().into_owned();
             if e.path().is_dir() { format!("{name}/") } else { name }
         })
-        .filter(|n| !n.starts_with(".bitclaw"))
+        .filter(|n| !n.starts_with(".brickbot"))
         .collect();
     entries.sort();
     Ok(entries.join("\n"))

@@ -13,7 +13,7 @@ pub fn expand(root: &Path, text: &str) -> String {
         let target = word
             .strip_prefix('@')
             .filter(|path| !path.is_empty())
-            .filter(|path| bitclaw::sandbox::resolve(root, path).is_ok_and(|p| p.exists()));
+            .filter(|path| brickbot::sandbox::resolve(root, path).is_ok_and(|p| p.exists()));
         match target {
             Some(path) => out.push_str(path),
             None => out.push_str(word),
@@ -103,7 +103,7 @@ mod tests {
 
     fn project() -> std::path::PathBuf {
         static N: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!("bitclaw-mention-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let dir = std::env::temp_dir().join(format!("brickbot-mention-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("docs")).unwrap();
         fs::create_dir_all(dir.join("src")).unwrap();

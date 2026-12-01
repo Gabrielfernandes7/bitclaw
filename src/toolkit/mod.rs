@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn the_bundled_config_names_only_known_tools() {
-        let cfg = AgentConfig::from_toml(include_str!("../../agents/bitclaw.toml")).unwrap();
+        let cfg = AgentConfig::from_toml(include_str!("../../agents/brickbot.toml")).unwrap();
         // Sem a feature `http`, a ferramenta `fetch` do agente embutido não existe nesta compilação.
         let tools: Vec<&String> = cfg.tools.iter().filter(|t| cfg!(feature = "http") || t.as_str() != "fetch").collect();
         assert_eq!(registry_from_names(&tools).unwrap().names().len(), BUILTIN_TOOLS.len());

@@ -1,7 +1,7 @@
 //! Avaliação offline da recuperação antes do turno (Fase 3 de docs/MEMORIA.md): sem modelo e sem rede.
 //!
 //! Compara os recuperadores do toolkit (`symbols`, `bm25` e os dois juntos) em consultas rotuladas: o
-//! projeto de exemplo do `scripts/eval.sh` e o próprio repositório do BitClaw. Para cada recuperador:
+//! projeto de exemplo do `scripts/eval.sh` e o próprio repositório do BrickBot. Para cada recuperador:
 //! acerto no 1º arquivo sugerido, nos 3 primeiros, MRR, pistas indevidas em pedidos que não falam de
 //! código, tamanho da pista e tempo de montar o índice e de consultar.
 //!
@@ -10,8 +10,8 @@
 //! índice as acharia ali. Rode na raiz do repositório:
 //! `cargo run --release --example retrieval_eval`
 
-use bitclaw::core::retrieve::Retriever;
-use bitclaw::toolkit;
+use brickbot::core::retrieve::Retriever;
+use brickbot::toolkit;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -50,7 +50,7 @@ const REPO: &[Query] = &[
     Query { task: "onde ficam as perguntas do SOUL.md?", expected: &["src/app/soul.rs"] },
     Query { task: "onde a busca traduz amarelo para yellow?", expected: &["src/toolkit/fs/query.rs"] },
     Query { task: "a verificação automática roda cargo check depois de alterar: onde?", expected: &["src/toolkit/verify.rs"] },
-    Query { task: "onde o uninstall apaga as pastas .bitclaw dos projetos?", expected: &["src/app/uninstall.rs", "src/app/projects.rs"] },
+    Query { task: "onde o uninstall apaga as pastas .brickbot dos projetos?", expected: &["src/app/uninstall.rs", "src/app/projects.rs"] },
     Query { task: "como a chave do OpenRouter é conferida em /auth/key?", expected: &["src/adapters/openrouter/account.rs"] },
     Query { task: "olá, tudo bem?", expected: &[] },
     Query { task: "quanto é 17 vezes 23?", expected: &[] },
@@ -59,7 +59,7 @@ const REPO: &[Query] = &[
 
 // O mesmo projeto que `seed_projeto` monta no scripts/eval.sh.
 fn fixture() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("bitclaw-retrieval-eval-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("brickbot-retrieval-eval-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     for d in ["src/ui/widgets", "assets", "docs", "target/debug"] {
         fs::create_dir_all(dir.join(d)).unwrap();
@@ -185,12 +185,12 @@ fn main() {
     let _ = fs::remove_dir_all(&fixture);
     let repo = std::env::current_dir().unwrap().canonicalize().unwrap();
     if repo.join("src/core/session.rs").is_file() {
-        let copy = std::env::temp_dir().join(format!("bitclaw-retrieval-src-{}", std::process::id()));
+        let copy = std::env::temp_dir().join(format!("brickbot-retrieval-src-{}", std::process::id()));
         let _ = fs::remove_dir_all(&copy);
         copy_dir(&repo.join("src"), &copy.join("src"));
-        report("Código do BitClaw (src/)", &copy.canonicalize().unwrap(), REPO);
+        report("Código do BrickBot (src/)", &copy.canonicalize().unwrap(), REPO);
         let _ = fs::remove_dir_all(&copy);
     } else {
-        println!("\n(rode na raiz do repositório para avaliar também o código do BitClaw)");
+        println!("\n(rode na raiz do repositório para avaliar também o código do BrickBot)");
     }
 }

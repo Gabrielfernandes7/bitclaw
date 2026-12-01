@@ -43,7 +43,7 @@ pub struct Skill {
     pub builtin: bool,
 }
 
-// Uma skill que acompanha o BitClaw: o SKILL.md e os arquivos de referência, embutidos no binário.
+// Uma skill que acompanha o BrickBot: o SKILL.md e os arquivos de referência, embutidos no binário.
 // Assim funcionam num binário instalado, longe do repositório.
 struct Bundled {
     text: &'static str,
@@ -51,7 +51,7 @@ struct Bundled {
     files: &'static [(&'static str, &'static str)],
 }
 
-// Skills que acompanham o BitClaw. Entram no catálogo quando o projeto não tem skill de mesmo nome.
+// Skills que acompanham o BrickBot. Entram no catálogo quando o projeto não tem skill de mesmo nome.
 // Só entram as que servem a qualquer projeto; `small-model-optimization` é pesquisa deste repositório.
 const BUILTIN: &[Bundled] = &[
     Bundled { text: include_str!("../../skills/create-skill/SKILL.md"), files: &[] },
@@ -421,7 +421,7 @@ mod tests {
     use std::fs;
 
     fn tempdir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("bitclaw-skills-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brickbot-skills-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir

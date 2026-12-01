@@ -5,7 +5,7 @@ description: Cria uma ferramenta nova para o projeto como um script (shell ou Py
 
 # Criar uma ferramenta
 
-Uma ferramenta criada aqui é uma **skill com um script**: uma pasta com `SKILL.md` e `scripts/<nome>.sh` (ou `.py`). O agente a roda com `run_script`, que sempre pede aprovação. Não é uma ferramenta embutida em Rust: essas só entram mudando o código do BitClaw.
+Uma ferramenta criada aqui é uma **skill com um script**: uma pasta com `SKILL.md` e `scripts/<nome>.sh` (ou `.py`). O agente a roda com `run_script`, que sempre pede aprovação. Não é uma ferramenta embutida em Rust: essas só entram mudando o código do BrickBot.
 
 ## Passos
 
@@ -17,7 +17,7 @@ Uma ferramenta criada aqui é uma **skill com um script**: uma pasta com `SKILL.
 6. Crie o script com `create_file`, seguindo `references/modelos.md`. Regras do script abaixo.
 7. Crie `skills/<nome>/SKILL.md` com `create_file`: frontmatter (`name` igual à pasta, `description` com o que faz e quando usar) e os passos: "rode `run_script` com `path` `skills/<nome>/scripts/<nome>.sh` e `args` ...".
 8. Teste: chame `run_script` com um argumento de exemplo e confira a saída. Se falhar, corrija o script e teste de novo; não diga que funciona sem ter rodado.
-9. Responda com o caminho criado, como chamar e o que o teste mostrou. Avise que a skill aparece no `/skills` na próxima abertura do BitClaw.
+9. Responda com o caminho criado, como chamar e o que o teste mostrou. Avise que a skill aparece no `/skills` na próxima abertura do BrickBot.
 
 ## Regras do script
 

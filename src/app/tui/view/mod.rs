@@ -22,7 +22,7 @@ use super::commands::keyword_ranges;
 use super::mention::Entry;
 use super::transcript::Transcript;
 use super::{Cmd, MAX_EDITOR_ROWS, Settings, Work, locked, theme::*};
-use bitclaw::context::Usage;
+use brickbot::context::Usage;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};

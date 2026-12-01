@@ -27,7 +27,7 @@ impl ApiKey {
         }
     }
 
-    // Como `from_env`, e se a variável não existe lê a chave guardada em `file` (o que `bitclaw openrouter`
+    // Como `from_env`, e se a variável não existe lê a chave guardada em `file` (o que `brickbot openrouter`
     // grava, só com permissão do dono). A variável sempre vale mais que o arquivo.
     pub fn from_env_or_file(var: &str, file: Option<&Path>) -> Result<Self, Error> {
         if std::env::var(var).is_ok_and(|v| !v.trim().is_empty()) {
@@ -35,7 +35,7 @@ impl ApiKey {
         }
         let Some(file) = file.filter(|f| f.is_file()) else {
             return Err(Error::Config(format!(
-                "não achei a chave do OpenRouter: a variável {var} não está definida e não há chave salva. Rode `bitclaw openrouter` para configurar (ou export {var}=...)"
+                "não achei a chave do OpenRouter: a variável {var} não está definida e não há chave salva. Rode `brickbot openrouter` para configurar (ou export {var}=...)"
             )));
         };
         #[cfg(unix)]
@@ -48,7 +48,7 @@ impl ApiKey {
         }
         let value = std::fs::read_to_string(file).map_err(|e| Error::Config(format!("não consegui ler {}: {e}", file.display())))?;
         if value.trim().is_empty() {
-            return Err(Error::Config(format!("{} está vazio: rode `bitclaw openrouter` de novo", file.display())));
+            return Err(Error::Config(format!("{} está vazio: rode `brickbot openrouter` de novo", file.display())));
         }
         Ok(Self::new(value))
     }
@@ -91,7 +91,7 @@ mod tests {
     }
 
     fn temp(name: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("bitclaw-auth-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("brickbot-auth-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -104,17 +104,17 @@ mod tests {
         let file = temp("file").join("openrouter.key");
         std::fs::write(&file, "sk-or-guardada\n").unwrap();
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
-        let err = ApiKey::from_env_or_file("BITCLAW_TESTE_SEM_VARIAVEL", Some(&file)).unwrap_err();
+        let err = ApiKey::from_env_or_file("BRICKBOT_TESTE_SEM_VARIAVEL", Some(&file)).unwrap_err();
         assert!(err.to_string().contains("chmod 600") && !err.to_string().contains("guardada"), "{err}");
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
-        let key = ApiKey::from_env_or_file("BITCLAW_TESTE_SEM_VARIAVEL", Some(&file)).unwrap();
+        let key = ApiKey::from_env_or_file("BRICKBOT_TESTE_SEM_VARIAVEL", Some(&file)).unwrap();
         assert_eq!(key.bearer(), "Bearer sk-or-guardada");
     }
 
     #[test]
     fn without_variable_or_file_the_error_points_at_the_command() {
-        let err = ApiKey::from_env_or_file("BITCLAW_TESTE_SEM_VARIAVEL", None).unwrap_err();
-        assert!(err.to_string().contains("bitclaw openrouter") && err.to_string().contains("BITCLAW_TESTE_SEM_VARIAVEL"), "{err}");
+        let err = ApiKey::from_env_or_file("BRICKBOT_TESTE_SEM_VARIAVEL", None).unwrap_err();
+        assert!(err.to_string().contains("brickbot openrouter") && err.to_string().contains("BRICKBOT_TESTE_SEM_VARIAVEL"), "{err}");
     }
 
     #[test]
@@ -125,7 +125,7 @@ mod tests {
 
     #[test]
     fn a_missing_variable_is_named_in_the_error() {
-        let err = ApiKey::from_env("BITCLAW_TESTE_VARIAVEL_QUE_NAO_EXISTE").unwrap_err();
-        assert!(err.to_string().contains("BITCLAW_TESTE_VARIAVEL_QUE_NAO_EXISTE"), "{err}");
+        let err = ApiKey::from_env("BRICKBOT_TESTE_VARIAVEL_QUE_NAO_EXISTE").unwrap_err();
+        assert!(err.to_string().contains("BRICKBOT_TESTE_VARIAVEL_QUE_NAO_EXISTE"), "{err}");
     }
 }

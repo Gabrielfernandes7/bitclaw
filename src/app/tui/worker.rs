@@ -2,12 +2,12 @@
 
 use super::steps::{self, StepResult};
 use super::{ModelFactory, locked};
-use bitclaw::agent::{Chunk, Progress, TurnReport};
-use bitclaw::context::Usage;
-use bitclaw::models::{ModelInfo, SharedEffort};
-use bitclaw::core::options::SharedOptions;
-use bitclaw::session::Session;
-use bitclaw::tools::{Approver, Outcome, Preview};
+use brickbot::agent::{Chunk, Progress, TurnReport};
+use brickbot::context::Usage;
+use brickbot::models::{ModelInfo, SharedEffort};
+use brickbot::core::options::SharedOptions;
+use brickbot::session::Session;
+use brickbot::tools::{Approver, Outcome, Preview};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -152,7 +152,7 @@ where
         match command {
             Command::Submit(text) => {
                 cancel.store(false, Ordering::Relaxed);
-                bitclaw::toolkit::fs::journal::begin_turn(session.root());
+                brickbot::toolkit::fs::journal::begin_turn(session.root());
                 let result = session.submit(&text, &progress);
                 let _ = tx.send(UiEvent::Done { result: result.map(Box::new).map_err(|e| e.to_string()), usage: session.usage() });
             }
@@ -177,7 +177,7 @@ where
                 let _ = tx.send(UiEvent::Notes(lines));
             }
             Command::Undo => {
-                let notice = bitclaw::toolkit::fs::journal::undo_last_turn(session.root());
+                let notice = brickbot::toolkit::fs::journal::undo_last_turn(session.root());
                 let _ = tx.send(UiEvent::Notice(notice));
             }
             Command::Init => {

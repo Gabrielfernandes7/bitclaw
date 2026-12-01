@@ -1,24 +1,24 @@
 #!/bin/sh
-# Instala o BitClaw a partir dos releases do GitHub:
+# Instala o BrickBot a partir dos releases do GitHub:
 #
-#   curl -fsSL https://raw.githubusercontent.com/Gabrielfernandes7/bitclaw/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/Gabrielfernandes7/brickbot/main/install.sh | sh
 #
 # Variáveis opcionais:
-#   BITCLAW_VERSION      versão a instalar, ex.: v0.2.0 (padrão: o último release)
-#   BITCLAW_INSTALL_DIR  pasta do binário (padrão: ~/.local/bin)
+#   BRICKBOT_VERSION      versão a instalar, ex.: v0.2.0 (padrão: o último release)
+#   BRICKBOT_INSTALL_DIR  pasta do binário (padrão: ~/.local/bin)
 #
-# Desinstalar (o mesmo que `bitclaw uninstall --yes`; `--purge` apaga também as pastas .bitclaw/ dos projetos):
-#   curl -fsSL https://raw.githubusercontent.com/Gabrielfernandes7/bitclaw/main/install.sh | sh -s -- --uninstall
+# Desinstalar (o mesmo que `brickbot uninstall --yes`; `--purge` apaga também as pastas .brickbot/ dos projetos):
+#   curl -fsSL https://raw.githubusercontent.com/Gabrielfernandes7/brickbot/main/install.sh | sh -s -- --uninstall
 #
-# O contrato com o release é o de src/app/update.rs: bitclaw-<target>.tar.gz e SHA256SUMS.
+# O contrato com o release é o de src/app/update.rs: brickbot-<target>.tar.gz e SHA256SUMS.
 # Tudo fica dentro de main, chamada na última linha: um download cortado no meio não roda nada.
 
 set -eu
 
-REPO="Gabrielfernandes7/bitclaw"
+REPO="Gabrielfernandes7/brickbot"
 
 say() { printf '%s\n' "$*"; }
-fail() { printf 'bitclaw: %s\n' "$*" >&2; exit 1; }
+fail() { printf 'brickbot: %s\n' "$*" >&2; exit 1; }
 
 detect_target() {
   os=$(uname -s)
@@ -47,28 +47,28 @@ sha256() {
 }
 
 uninstall() {
-  dir="${BITCLAW_INSTALL_DIR:-$HOME/.local/bin}"
-  config="${XDG_CONFIG_HOME:-$HOME/.config}/bitclaw"
+  dir="${BRICKBOT_INSTALL_DIR:-$HOME/.local/bin}"
+  config="${XDG_CONFIG_HOME:-$HOME/.config}/brickbot"
   purge=0
   [ "${1:-}" = "--purge" ] && purge=1
-  # As pastas .bitclaw/ dos projetos estão anotadas em $config/projects; lê antes de apagar o estado global.
+  # As pastas .brickbot/ dos projetos estão anotadas em $config/projects; lê antes de apagar o estado global.
   # Só apaga um diretório de verdade com esse nome (nunca um link), e só com --purge.
   if [ -f "$config/projects" ]; then
     while IFS= read -r p; do
       case "$p" in /*) ;; *) continue ;; esac
-      d="$p/.bitclaw"
+      d="$p/.brickbot"
       if [ -d "$d" ] && [ ! -L "$d" ]; then
         if [ "$purge" = 1 ]; then rm -rf "$d" && say "apagado: $d"; else say "fica: $d (use --purge para apagar)"; fi
       fi
     done < "$config/projects"
   fi
-  [ -f "$dir/bitclaw" ] && rm -f "$dir/bitclaw" && say "apagado: $dir/bitclaw"
-  for f in "$dir/.bitclaw.install" "$dir/.bitclaw.update"; do
+  [ -f "$dir/brickbot" ] && rm -f "$dir/brickbot" && say "apagado: $dir/brickbot"
+  for f in "$dir/.brickbot.install" "$dir/.brickbot.update"; do
     [ -e "$f" ] && rm -f "$f" && say "apagado: $f"
   done
   [ -d "$config" ] && rm -rf "$config" && say "apagado: $config"
   say "o AGENTS.md e o código dos seus projetos não são tocados."
-  say "bitclaw desinstalado."
+  say "brickbot desinstalado."
 }
 
 main() {
@@ -81,19 +81,19 @@ main() {
   command -v tar >/dev/null 2>&1 || fail "preciso do tar"
 
   target=$(detect_target)
-  asset="bitclaw-$target.tar.gz"
-  version="${BITCLAW_VERSION:-latest}"
-  if [ -n "${BITCLAW_DOWNLOAD_BASE:-}" ]; then
+  asset="brickbot-$target.tar.gz"
+  version="${BRICKBOT_VERSION:-latest}"
+  if [ -n "${BRICKBOT_DOWNLOAD_BASE:-}" ]; then
     # Só para testar um release falso (ex.: file:///tmp/release).
-    base="$BITCLAW_DOWNLOAD_BASE"
+    base="$BRICKBOT_DOWNLOAD_BASE"
   elif [ "$version" = "latest" ]; then
     base="https://github.com/$REPO/releases/latest/download"
   else
     base="https://github.com/$REPO/releases/download/$version"
   fi
-  dir="${BITCLAW_INSTALL_DIR:-$HOME/.local/bin}"
+  dir="${BRICKBOT_INSTALL_DIR:-$HOME/.local/bin}"
 
-  tmp=$(mktemp -d "${TMPDIR:-/tmp}/bitclaw-install.XXXXXX")
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/brickbot-install.XXXXXX")
   trap 'rm -rf "$tmp"' EXIT INT TERM
 
   say "baixando $asset ($version)..."
@@ -106,14 +106,14 @@ main() {
   [ "$expected" = "$actual" ] || fail "soma de $asset não confere (esperada $expected, obtida $actual). Nada foi instalado."
 
   tar -xzf "$tmp/$asset" -C "$tmp"
-  [ -f "$tmp/bitclaw" ] || fail "$asset não tem o binário bitclaw"
+  [ -f "$tmp/brickbot" ] || fail "$asset não tem o binário brickbot"
   mkdir -p "$dir"
-  # Copia para a mesma pasta e troca com mv: atômico, e um bitclaw aberto continua funcionando.
-  cp "$tmp/bitclaw" "$dir/.bitclaw.install"
-  chmod 755 "$dir/.bitclaw.install"
-  mv -f "$dir/.bitclaw.install" "$dir/bitclaw"
+  # Copia para a mesma pasta e troca com mv: atômico, e um brickbot aberto continua funcionando.
+  cp "$tmp/brickbot" "$dir/.brickbot.install"
+  chmod 755 "$dir/.brickbot.install"
+  mv -f "$dir/.brickbot.install" "$dir/brickbot"
 
-  say "instalado: $dir/bitclaw ($("$dir/bitclaw" --version))"
+  say "instalado: $dir/brickbot ($("$dir/brickbot" --version))"
 
   case ":$PATH:" in
     *":$dir:"*) ;;
@@ -124,17 +124,17 @@ main() {
       ;;
   esac
 
-  # O BitClaw conversa com um modelo local pelo Ollama. O instalador só avisa; não instala nada além dele mesmo.
+  # O BrickBot conversa com um modelo local pelo Ollama. O instalador só avisa; não instala nada além dele mesmo.
   if ! command -v ollama >/dev/null 2>&1; then
     say ""
-    say "o BitClaw usa modelos locais pelo Ollama, que não está instalado: https://ollama.com/download"
+    say "o BrickBot usa modelos locais pelo Ollama, que não está instalado: https://ollama.com/download"
   elif ! curl -fsS -m 2 http://localhost:11434/api/tags >/dev/null 2>&1; then
     say ""
     say "o Ollama está instalado, mas não respondeu em localhost:11434. Abra o app ou rode: ollama serve"
   fi
 
   say ""
-  say "pronto. Numa pasta de projeto, rode: bitclaw"
+  say "pronto. Numa pasta de projeto, rode: brickbot"
 }
 
 main "$@"

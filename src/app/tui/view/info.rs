@@ -28,13 +28,13 @@ mod tests {
     #[test]
     fn shows_the_name_the_project_and_the_model() {
         let info = vec!["Projeto (p) /p".to_string(), "linha velha".to_string(), "skills: a".to_string()];
-        let lines: Vec<String> = info_lines("BitClaw", &info, "m:1b thinking off".into()).iter().map(text).collect();
-        assert_eq!(lines, vec!["BitClaw", "Projeto (p) /p", "m:1b thinking off"], "o resto vai para o histórico");
+        let lines: Vec<String> = info_lines("BrickBot", &info, "m:1b thinking off".into()).iter().map(text).collect();
+        assert_eq!(lines, vec!["BrickBot", "Projeto (p) /p", "m:1b thinking off"], "o resto vai para o histórico");
         assert_eq!(lines.len(), INFO_ROWS);
     }
 
     #[test]
     fn without_a_project_line_only_the_model_follows_the_name() {
-        assert_eq!(info_lines("BitClaw", &[], "m".into()).len(), 2);
+        assert_eq!(info_lines("BrickBot", &[], "m".into()).len(), 2);
     }
 }

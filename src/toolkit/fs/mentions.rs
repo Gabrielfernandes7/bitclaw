@@ -87,7 +87,7 @@ mod tests {
     use super::*;
 
     fn project(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("bitclaw-mentions-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brickbot-mentions-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("src/ui")).unwrap();
         fs::create_dir_all(dir.join("a")).unwrap();

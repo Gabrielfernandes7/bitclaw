@@ -1,4 +1,4 @@
-//! BitClaw como biblioteca: o core de agente.
+//! BrickBot como biblioteca: o core de agente.
 
 #[cfg(feature = "http")]
 pub mod adapters;

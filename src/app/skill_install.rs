@@ -1,13 +1,13 @@
 //! `/skill install`: baixa uma skill de um repositório git, mostra o que ela é e, com a aprovação do
-//! usuário, a instala em `.bitclaw/skills/`.
+//! usuário, a instala em `.brickbot/skills/`.
 //!
 //! O formato da skill não muda: é uma pasta com `SKILL.md`. As skills baixadas ficam fora do `skills/`
 //! do projeto, para uma atualização do projeto não apagá-las. Uma skill é texto que o modelo vai
 //! seguir, então nada é copiado sem a prévia e a aprovação, e o commit de origem fica no `skills.lock`.
 
-use bitclaw::sandbox::resolve;
-use bitclaw::toolkit::process;
-use bitclaw::skills::{self, Skill};
+use brickbot::sandbox::resolve;
+use brickbot::toolkit::process;
+use brickbot::skills::{self, Skill};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -16,8 +16,8 @@ use std::process::Command;
 use std::time::Duration;
 
 // Onde as skills baixadas ficam, dentro do projeto, e o registro de onde cada uma veio.
-pub const INSTALL_DIR: &str = ".bitclaw/skills";
-const LOCK_FILE: &str = ".bitclaw/skills.lock";
+pub const INSTALL_DIR: &str = ".brickbot/skills";
+const LOCK_FILE: &str = ".brickbot/skills.lock";
 
 // Limites do que uma skill pode trazer: ela é instrução para um modelo, não um repositório inteiro.
 const MAX_FILES: usize = 200;
@@ -167,7 +167,7 @@ impl Drop for Staged {
 // Baixa o repositório para uma pasta temporária e prepara a skill. Não instala nada.
 pub fn stage(spec: &Spec) -> Result<Staged, String> {
     let work = std::env::temp_dir().join(format!(
-        "bitclaw-skill-{}-{}",
+        "brickbot-skill-{}-{}",
         std::process::id(),
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())
     ));
@@ -341,7 +341,7 @@ pub fn preview(staged: &Staged) -> Vec<String> {
     lines
 }
 
-// Copia a skill aprovada para `<projeto>/.bitclaw/skills/<nome>/` e registra a origem no `skills.lock`.
+// Copia a skill aprovada para `<projeto>/.brickbot/skills/<nome>/` e registra a origem no `skills.lock`.
 // Não sobrescreve uma skill que já existe com esse nome.
 pub fn install(staged: &Staged, root: &Path) -> Result<PathBuf, String> {
     let dest = root.join(INSTALL_DIR).join(&staged.skill.name);
@@ -399,7 +399,7 @@ pub fn folder_digest(dir: &Path) -> Result<String, String> {
     Ok(format!("sha256:{}", hasher.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>()))
 }
 
-// Carrega as skills de `.bitclaw/skills` só se o conteúdo ainda for o aprovado na instalação. Sem
+// Carrega as skills de `.brickbot/skills` só se o conteúdo ainda for o aprovado na instalação. Sem
 // digest no `skills.lock`, ou com digest diferente, a skill fica de fora e a lista diz por quê.
 pub fn load_installed(root: &Path) -> Result<(Vec<Skill>, Vec<String>), String> {
     let (candidates, mut ignored) = skills::load_with_ignored(&root.join(INSTALL_DIR))?;
@@ -463,7 +463,7 @@ mod tests {
     use super::*;
 
     fn dir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("bitclaw-skinst-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("brickbot-skinst-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d.canonicalize().unwrap()
@@ -676,13 +676,13 @@ mod tests {
         staged.commit = "c0ffee".into();
         let project = dir("inst-proj");
         let dest = install(&staged, &project).unwrap();
-        assert_eq!(dest, project.join(".bitclaw/skills/nova"));
+        assert_eq!(dest, project.join(".brickbot/skills/nova"));
         assert!(dest.join("SKILL.md").is_file() && dest.join("references/a.md").is_file());
-        let lock: Value = serde_json::from_str(&fs::read_to_string(project.join(".bitclaw/skills.lock")).unwrap()).unwrap();
+        let lock: Value = serde_json::from_str(&fs::read_to_string(project.join(".brickbot/skills.lock")).unwrap()).unwrap();
         assert_eq!(lock[0]["name"], "nova");
         assert_eq!(lock[0]["url"], "https://github.com/o/r");
         assert_eq!(lock[0]["commit"], "c0ffee");
-        // A skill instalada é uma skill comum: o BitClaw a carrega do jeito de sempre.
+        // A skill instalada é uma skill comum: o BrickBot a carrega do jeito de sempre.
         let (loaded, ignored) = skills::load_with_ignored(&project.join(INSTALL_DIR)).unwrap();
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].name, "nova");
@@ -742,11 +742,11 @@ mod tests {
         write_skill(&repo, "repetida");
         let staged = prepare(&repo, &spec(None), dir("exists-w")).unwrap();
         let project = dir("exists-proj");
-        fs::create_dir_all(project.join(".bitclaw/skills/repetida")).unwrap();
-        fs::write(project.join(".bitclaw/skills/repetida/SKILL.md"), "meu texto").unwrap();
+        fs::create_dir_all(project.join(".brickbot/skills/repetida")).unwrap();
+        fs::write(project.join(".brickbot/skills/repetida/SKILL.md"), "meu texto").unwrap();
         let Err(e) = install(&staged, &project) else { panic!() };
         assert!(e.contains("já existe"), "{e}");
-        assert_eq!(fs::read_to_string(project.join(".bitclaw/skills/repetida/SKILL.md")).unwrap(), "meu texto");
+        assert_eq!(fs::read_to_string(project.join(".brickbot/skills/repetida/SKILL.md")).unwrap(), "meu texto");
     }
 
     #[test]
@@ -757,7 +757,7 @@ mod tests {
             write_skill(&repo, name);
             install(&prepare(&repo, &spec(None), dir(&format!("lock-w-{name}"))).unwrap(), &project).unwrap();
         }
-        let lock: Vec<Value> = serde_json::from_str(&fs::read_to_string(project.join(".bitclaw/skills.lock")).unwrap()).unwrap();
+        let lock: Vec<Value> = serde_json::from_str(&fs::read_to_string(project.join(".brickbot/skills.lock")).unwrap()).unwrap();
         assert_eq!(lock.iter().map(|e| e["name"].as_str().unwrap()).collect::<Vec<_>>(), vec!["um", "dois"]);
     }
 

@@ -4,7 +4,7 @@
      role="img"
      aria-labelledby="title desc">
 
-  <title id="title">BitClaw — mascote modular</title>
+  <title id="title">BrickBot — mascote modular</title>
   <desc id="desc">Mascote amarelo construído com meio-blocos, encaixando peças coloridas.</desc>
 
   <rect width="760" height="330" rx="18" fill="#171717"/>

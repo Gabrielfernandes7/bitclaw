@@ -1,4 +1,4 @@
-//! Identidade visual do BitClaw: o mascote e o cabeçalho de texto. Só o binário usa este módulo.
+//! Identidade visual do BrickBot: o mascote e o cabeçalho de texto. Só o binário usa este módulo.
 
 use image::DynamicImage;
 use ratatui::layout::Size;
@@ -8,10 +8,10 @@ use ratatui_image::Resize;
 use resvg::{tiny_skia, usvg};
 use std::sync::OnceLock;
 
-// Mascote monocromático. A arte vem de `assets/bitclaw-crab.svg`, a fonte única: cada retângulo
+// Mascote monocromático. A arte vem de `assets/brickbot-crab.svg`, a fonte única: cada retângulo
 // preenchido é um pixel numa grade de 10×6 (SVG de 240×144, pixels de 24). Um buraco no SVG é um
 // olho ou um vão. Cada duas linhas da grade viram uma linha do terminal, com meios-blocos (`█ ▀ ▄`).
-pub const CRAB_SVG: &str = include_str!("../../../assets/bitclaw-crab.svg");
+pub const CRAB_SVG: &str = include_str!("../../../assets/brickbot-crab.svg");
 pub const PIXEL: u32 = 24;
 pub const GRID: (usize, usize) = (10, 6);
 pub const COLOR: &str = "#FFCC00";
@@ -93,7 +93,7 @@ pub fn halfblocks(grid: &[Vec<bool>], scale: usize) -> Vec<String> {
     rows.chunks(2).map(|pair| pair[0].iter().zip(&pair[1]).map(|(&t, &b)| cell(on(t), on(b))).collect()).collect()
 }
 
-// O mascote do cabeçalho (`bitclaw-crab.svg`) ampliado. De olhos fechados, os buracos se fecham.
+// O mascote do cabeçalho (`brickbot-crab.svg`) ampliado. De olhos fechados, os buracos se fecham.
 pub fn crab_scaled(scale: usize, eyes_open: bool) -> Vec<String> {
     static GRID: OnceLock<Vec<Vec<bool>>> = OnceLock::new();
     let mut grid = GRID.get_or_init(|| svg_grid(CRAB_SVG)).clone();
@@ -272,7 +272,7 @@ fn frame_map(mood: Mood, ms: u128) -> Vec<Vec<char>> {
 // Converte uma matriz 10×6 em SVG com retângulos de cor `#FFCC00` na mesma geometria do SVG original.
 pub fn map_to_svg(map: &[Vec<char>]) -> String {
     let mut svg = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{SVG_WIDTH}\" height=\"{SVG_HEIGHT}\" viewBox=\"0 0 {SVG_WIDTH} {SVG_HEIGHT}\" shape-rendering=\"crispEdges\">\n  <title>BitClaw</title>\n"
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{SVG_WIDTH}\" height=\"{SVG_HEIGHT}\" viewBox=\"0 0 {SVG_WIDTH} {SVG_HEIGHT}\" shape-rendering=\"crispEdges\">\n  <title>BrickBot</title>\n"
     );
     for (r, row) in map.iter().enumerate() {
         for (c, &cell) in row.iter().enumerate() {
@@ -289,7 +289,7 @@ pub fn map_to_svg(map: &[Vec<char>]) -> String {
     svg
 }
 
-// SVG correspondente ao estado e tempo (em ms). No repouso (Idle em 0ms), preserva `assets/bitclaw-crab.svg`.
+// SVG correspondente ao estado e tempo (em ms). No repouso (Idle em 0ms), preserva `assets/brickbot-crab.svg`.
 pub fn frame_svg(mood: Mood, ms: u128) -> String {
     if mood == Mood::Idle && ms == 0 {
         return CRAB_SVG.to_string();
@@ -436,7 +436,7 @@ impl Graphics {
 }
 
 // O que muda ao aumentar a janela de contexto. Mostrado em `/context` e ao aumentá-la.
-pub const CONTEXT_RAISE_HEAD: &str = "contexto maior: o modelo lembra mais da conversa antes de o BitClaw cortar o histórico, mas isso tem custo.";
+pub const CONTEXT_RAISE_HEAD: &str = "contexto maior: o modelo lembra mais da conversa antes de o BrickBot cortar o histórico, mas isso tem custo.";
 pub const CONTEXT_COSTS: [&str; 5] = [
     "memória: o cache de atenção cresce junto com a janela e o Ollama o reserva ao carregar o modelo. Em Mac com memória unificada, passar do que cabe causa swap e lentidão.",
     "recarga: mudar a janela costuma fazer o Ollama recarregar o modelo (alguns segundos) e o próximo prompt perde o cache.",
@@ -594,9 +594,9 @@ mod tests {
 
     #[test]
     fn header_pairs_the_crab_with_the_text() {
-        let text = plain_header(&["BitClaw".into(), "projeto /tmp/x".into()]);
+        let text = plain_header(&["BrickBot".into(), "projeto /tmp/x".into()]);
         assert_eq!(text.lines().count(), base_map().len() / 2);
-        assert!(text.contains("BitClaw") && text.contains("projeto /tmp/x"));
+        assert!(text.contains("BrickBot") && text.contains("projeto /tmp/x"));
     }
 
     #[test]

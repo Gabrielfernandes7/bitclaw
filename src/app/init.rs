@@ -5,7 +5,7 @@
 //! nada é inventado nem resumido por um modelo, então sai na hora e sem gastar tokens. As notas que
 //! só a pessoa sabe (convenções, o que não mexer) ficam para ela preencher.
 
-use bitclaw::tools::{Approver, Preview, PreviewLine};
+use brickbot::tools::{Approver, Preview, PreviewLine};
 use std::fs;
 use std::path::Path;
 
@@ -437,7 +437,7 @@ mod tests {
     }
 
     fn project(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("bitclaw-init-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brickbot-init-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("src/ui")).unwrap();
         fs::write(
@@ -462,7 +462,7 @@ mod tests {
         fs::write(dir.join("skills/alfa/SKILL.md"), "---\nname: alfa\ndescription: Faz a coisa alfa. Use quando pedirem alfa.\n---\n# Alfa\n").unwrap();
         fs::create_dir_all(dir.join("agents")).unwrap();
         fs::write(
-            dir.join("agents/bitclaw.toml"),
+            dir.join("agents/brickbot.toml"),
             "name = \"Demo\"\ntools = [\"list_dir\", \"read_file\"]\n\n[model]\nname = \"m:1b\"\n",
         )
         .unwrap();
@@ -497,14 +497,14 @@ mod tests {
         assert!(text.contains("- `scripts/eval.sh`: Avalia o demo com modelos reais."), "{text}");
         assert!(text.contains("- `skills/alfa/SKILL.md`: Faz a coisa alfa."), "{text}");
         assert!(!text.contains("Use quando pedirem alfa"), "só a primeira frase:\n{text}");
-        assert!(text.contains("- `agents/bitclaw.toml`: Demo; modelo m:1b; ferramentas list_dir, read_file"), "{text}");
+        assert!(text.contains("- `agents/brickbot.toml`: Demo; modelo m:1b; ferramentas list_dir, read_file"), "{text}");
         assert!(text.contains("cargo test") && text.contains("cargo run"), "{text}");
         assert!(!text.contains("target") && !text.contains(".git"), "gerados e ocultos ficam de fora:\n{text}");
     }
 
     #[test]
     fn a_project_with_nothing_still_gets_a_valid_draft() {
-        let dir = std::env::temp_dir().join(format!("bitclaw-init-empty-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brickbot-init-empty-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let text = draft(&dir).unwrap();

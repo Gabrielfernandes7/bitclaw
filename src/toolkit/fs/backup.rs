@@ -1,4 +1,4 @@
-//! Backup do que a ferramenta vai sobrescrever ou remover, em `.bitclaw/backup`.
+//! Backup do que a ferramenta vai sobrescrever ou remover, em `.brickbot/backup`.
 
 use crate::core::error::Error;
 use super::BACKUP_DIR;

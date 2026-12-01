@@ -1,13 +1,13 @@
 //! Escolha do provedor: o único lugar do projeto que sabe quais adaptadores existem.
 //! Lê `[model] provider` e monta catálogo, opções e a fábrica de clientes do adaptador certo.
 
-use bitclaw::core::error::Error;
-use bitclaw::adapters::openrouter::{self, OpenRouterCatalog, OpenRouterSettings};
-use bitclaw::agent::ChatModel;
-use bitclaw::config::AgentConfig;
-use bitclaw::models::{ModelCatalog, ModelInfo, SharedEffort};
-use bitclaw::ollama::{self, OllamaCatalog, OllamaSettings};
-use bitclaw::core::options::{Options, SharedOptions};
+use brickbot::core::error::Error;
+use brickbot::adapters::openrouter::{self, OpenRouterCatalog, OpenRouterSettings};
+use brickbot::agent::ChatModel;
+use brickbot::config::AgentConfig;
+use brickbot::models::{ModelCatalog, ModelInfo, SharedEffort};
+use brickbot::ollama::{self, OllamaCatalog, OllamaSettings};
+use brickbot::core::options::{Options, SharedOptions};
 use std::sync::{Arc, Mutex};
 
 pub const PROVIDERS: &[&str] = &["ollama", "openrouter"];
@@ -55,7 +55,7 @@ impl Provider {
             kind: Kind::Ollama(settings),
         };
         // Sem o Ollama o agente não faz nada útil: falha já na inicialização.
-        let probe = provider.ollama_client(&ModelInfo::unknown(&cfg.model.name), &Arc::new(Mutex::new(bitclaw::models::Effort::Off)))?;
+        let probe = provider.ollama_client(&ModelInfo::unknown(&cfg.model.name), &Arc::new(Mutex::new(brickbot::models::Effort::Off)))?;
         let mut provider = provider;
         match probe.has_model() {
             Ok(true) => {}
@@ -72,7 +72,7 @@ impl Provider {
         if let Some(url) = url {
             settings.base_url = url;
         }
-        // A chave é conferida já na partida: a variável ou a chave guardada por `bitclaw openrouter`.
+        // A chave é conferida já na partida: a variável ou a chave guardada por `brickbot openrouter`.
         let key = super::openrouter_setup::api_key(&settings.api_key_env)?;
         let default_options = settings.options(cfg.model.context_window);
         Ok(Self {
@@ -125,7 +125,7 @@ impl Provider {
     // O que o provedor sabe dizer do modelo (tamanho e quantização, no Ollama). Vazio se não sabe.
     pub fn model_details(&self, info: &ModelInfo) -> String {
         if let Kind::Ollama(_) = &self.kind {
-            let effort = Arc::new(Mutex::new(bitclaw::models::Effort::Off));
+            let effort = Arc::new(Mutex::new(brickbot::models::Effort::Off));
             if let Ok(d) = self.ollama_client(info, &effort).and_then(|c| c.model_details()) {
                 return format!("{} · {}", d.parameter_size.unwrap_or_else(|| "?".into()), d.quantization.unwrap_or_else(|| "?".into()));
             }
@@ -153,8 +153,8 @@ mod tests {
 
     #[test]
     fn openrouter_without_the_key_variable_names_it() {
-        // Sem arquivo de chave: o teste não depende da chave guardada em ~/.config/bitclaw de quem roda.
-        let err = openrouter::ApiKey::from_env_or_file("BITCLAW_TESTE_SEM_CHAVE", None).err().unwrap();
-        assert!(err.to_string().contains("BITCLAW_TESTE_SEM_CHAVE"), "{err}");
+        // Sem arquivo de chave: o teste não depende da chave guardada em ~/.config/brickbot de quem roda.
+        let err = openrouter::ApiKey::from_env_or_file("BRICKBOT_TESTE_SEM_CHAVE", None).err().unwrap();
+        assert!(err.to_string().contains("BRICKBOT_TESTE_SEM_CHAVE"), "{err}");
     }
 }

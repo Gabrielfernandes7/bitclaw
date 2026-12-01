@@ -1,5 +1,5 @@
 target/
-.bitclaw/
+.brickbot/
 .env
 _site/
 .venv/

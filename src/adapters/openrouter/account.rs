@@ -62,8 +62,8 @@ mod tests {
 
     #[test]
     fn the_account_is_read_from_the_data_object() {
-        let a = parse_account(&json!({"data": {"label": "bitclaw", "usage": 1.25, "limit": 5.0, "is_free_tier": false}})).unwrap();
-        assert_eq!(a.label.as_deref(), Some("bitclaw"));
+        let a = parse_account(&json!({"data": {"label": "brickbot", "usage": 1.25, "limit": 5.0, "is_free_tier": false}})).unwrap();
+        assert_eq!(a.label.as_deref(), Some("brickbot"));
         assert_eq!(a.remaining(), Some(3.75));
         assert!(!a.free_tier);
     }

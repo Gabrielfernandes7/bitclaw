@@ -3,7 +3,7 @@
 //!
 //! O que este módulo garante, para todos os chamadores:
 //! - o processo roda num grupo próprio, e no prazo o grupo inteiro é encerrado (netos incluídos);
-//! - o grupo fica registrado em `children` enquanto roda, para ser encerrado se o BitClaw sair;
+//! - o grupo fica registrado em `children` enquanto roda, para ser encerrado se o BrickBot sair;
 //! - stdout e stderr são lidos enquanto o processo roda, então um processo que escreve muito não trava
 //!   esperando alguém ler (a versão anterior só lia depois, e podia travar até o prazo);
 //! - cada fluxo guarda até `cap` bytes; o resto é lido e descartado.

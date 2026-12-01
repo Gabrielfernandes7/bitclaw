@@ -1,4 +1,4 @@
-//! `/restart-dev`: recompila o BitClaw e o reabre no lugar, para ver alterações do código sem sair
+//! `/restart-dev`: recompila o BrickBot e o reabre no lugar, para ver alterações do código sem sair
 //! do terminal. Só faz sentido em desenvolvimento, com o código-fonte ainda no lugar onde foi compilado.
 
 use std::ffi::OsString;
@@ -88,14 +88,14 @@ pub(super) fn exec_self(env: &[(&str, &str)], args: Vec<OsString>) -> String {
         cmd.env(key, value);
     }
     // `exec` troca o processo sem rodar destrutores: os filhos vivos são encerrados antes.
-    bitclaw::toolkit::children::kill_all();
+    brickbot::toolkit::children::kill_all();
     let err = cmd.exec();
-    format!("não consegui reabrir o BitClaw: {err}")
+    format!("não consegui reabrir o BrickBot: {err}")
 }
 
 #[cfg(not(unix))]
 pub(super) fn exec_self(_env: &[(&str, &str)], _args: Vec<OsString>) -> String {
-    "reabrir pelo comando só funciona em sistemas Unix; feche e abra o BitClaw de novo.".into()
+    "reabrir pelo comando só funciona em sistemas Unix; feche e abra o BrickBot de novo.".into()
 }
 
 #[cfg(test)]

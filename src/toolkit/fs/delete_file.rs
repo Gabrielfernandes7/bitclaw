@@ -21,7 +21,7 @@ impl Tool for DeleteFile {
     fn spec(&self) -> ToolSpec {
         ToolSpec::new(
             "delete_file",
-            "Remove um arquivo existente do projeto. Guarda cópia em .bitclaw/backup/. Não remove pastas. O usuário confirma antes da remoção.",
+            "Remove um arquivo existente do projeto. Guarda cópia em .brickbot/backup/. Não remove pastas. O usuário confirma antes da remoção.",
             json!({
                 "type": "object",
                 "properties": {

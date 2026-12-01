@@ -4,7 +4,7 @@ description: Mostra o tamanho total de um arquivo ou diretório. Use quando o us
 ---
 
 > [!tip]
-> Bitclaw skill created
+> Brickbot skill created
 
 
 # Disk usage

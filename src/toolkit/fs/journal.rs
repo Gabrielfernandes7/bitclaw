@@ -1,5 +1,5 @@
-//! Diário de alterações para `/undo`, em `.bitclaw/undo.jsonl`: uma linha por arquivo criado, editado ou
-//! removido, com o caminho da cópia anterior (em `.bitclaw/backup`) e o digest do que ficou. Cada turno
+//! Diário de alterações para `/undo`, em `.brickbot/undo.jsonl`: uma linha por arquivo criado, editado ou
+//! removido, com o caminho da cópia anterior (em `.brickbot/backup`) e o digest do que ficou. Cada turno
 //! começa com uma marca. `/undo` desfaz o último turno que alterou algo, mas só mexe em arquivo que ainda
 //! está como o turno deixou: se o usuário editou depois, o arquivo fica como está e a resposta diz isso.
 
@@ -11,7 +11,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-pub const JOURNAL_FILE: &str = ".bitclaw/undo.jsonl";
+pub const JOURNAL_FILE: &str = ".brickbot/undo.jsonl";
 
 fn journal_path(root: &Path) -> PathBuf {
     root.join(JOURNAL_FILE)
@@ -145,7 +145,7 @@ mod tests {
     use serde_json::json;
 
     fn root(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("bitclaw-undo-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("brickbot-undo-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d.canonicalize().unwrap()

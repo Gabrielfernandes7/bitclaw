@@ -13,7 +13,7 @@ impl Approver for Refuse {
 }
 
 fn root(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("bitclaw-tools-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("brickbot-tools-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir.canonicalize().unwrap()

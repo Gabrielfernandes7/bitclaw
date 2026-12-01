@@ -1,6 +1,6 @@
-//! Registro dos projetos onde o BitClaw rodou: uma pasta por linha em `~/.config/bitclaw/projects`.
+//! Registro dos projetos onde o BrickBot rodou: uma pasta por linha em `~/.config/brickbot/projects`.
 //!
-//! Serve a um só fim: o `bitclaw uninstall --purge` precisa saber onde estão as pastas `.bitclaw/`
+//! Serve a um só fim: o `brickbot uninstall --purge` precisa saber onde estão as pastas `.brickbot/`
 //! (backup, recibos, `/undo`, skills instaladas) para não deixar resíduo. O arquivo guarda só o
 //! caminho do projeto, nunca o conteúdo, e some junto com o estado global.
 
@@ -53,7 +53,7 @@ mod tests {
     use super::*;
 
     fn tempdir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("bitclaw-projects-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brickbot-projects-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -79,6 +79,6 @@ mod tests {
 
     #[test]
     fn a_missing_file_is_an_empty_list() {
-        assert!(read_from(&std::env::temp_dir().join("bitclaw-nao-existe/projects")).is_empty());
+        assert!(read_from(&std::env::temp_dir().join("brickbot-nao-existe/projects")).is_empty());
     }
 }

@@ -1,4 +1,4 @@
-//! O BitClaw em si: interface de terminal e modo simples.
+//! O BrickBot em si: interface de terminal e modo simples.
 
 pub mod header;
 pub mod init;

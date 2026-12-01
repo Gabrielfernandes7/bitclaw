@@ -215,7 +215,7 @@ mod tests {
     use super::*;
 
     fn project(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("bitclaw-bm25-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brickbot-bm25-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("src/ui/widgets")).unwrap();
         fs::create_dir_all(dir.join("target")).unwrap();
@@ -265,7 +265,7 @@ mod tests {
     #[test]
     fn the_index_follows_the_root() {
         let a = project("root-a");
-        let b = std::env::temp_dir().join(format!("bitclaw-bm25-root-b-{}", std::process::id()));
+        let b = std::env::temp_dir().join(format!("brickbot-bm25-root-b-{}", std::process::id()));
         let _ = fs::remove_dir_all(&b);
         fs::create_dir_all(&b).unwrap();
         fs::write(b.join("notas.md"), "A capital do Brasil é Brasília.\n").unwrap();

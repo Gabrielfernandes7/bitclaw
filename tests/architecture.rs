@@ -46,7 +46,7 @@ fn check(layer: &str, forbidden: &[&str]) {
 
 #[test]
 fn core_knows_nobody() {
-    check("core", &["crate::adapters", "crate::toolkit", "crate::app", "bitclaw::"]);
+    check("core", &["crate::adapters", "crate::toolkit", "crate::app", "brickbot::"]);
 }
 
 #[test]

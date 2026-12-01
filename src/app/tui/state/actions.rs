@@ -53,7 +53,7 @@ impl AppState {
     }
 
     // `/notify [on|off]`: liga, desliga ou alterna os avisos fora da janela, só nesta sessão.
-    // `BITCLAW_NOTIFY=1` os deixa ligados desde a abertura.
+    // `BRICKBOT_NOTIFY=1` os deixa ligados desde a abertura.
     pub(in crate::app::tui) fn notify_command(&mut self, arg: &str) -> io::Result<()> {
         self.notify = match arg {
             "" => !self.notify,
@@ -63,7 +63,7 @@ impl AppState {
         };
         let text = if self.notify {
             "avisos ligados: com a janela fora de foco, aprovação pendente e fim de tarefa avisam pelo terminal \
-             (notificação no iTerm2, WezTerm, Ghostty e kitty; sino no Terminal.app). BITCLAW_NOTIFY=1 liga desde a abertura."
+             (notificação no iTerm2, WezTerm, Ghostty e kitty; sino no Terminal.app). BRICKBOT_NOTIFY=1 liga desde a abertura."
         } else {
             "avisos desligados."
         };
@@ -320,7 +320,7 @@ impl AppState {
                 }
                 UiEvent::Approval { preview, reply, runs } => {
                     self.print_preview(&preview, runs).map_err(|e| e.to_string())?;
-                    let batchable = !runs && preview.kind == bitclaw::tools::PreviewKind::Change;
+                    let batchable = !runs && preview.kind == brickbot::tools::PreviewKind::Change;
                     match &mut self.work {
                         // `a` já foi dito neste turno: a edição passa, e a prévia acima mostra o que foi aplicado.
                         Some(w) if w.approve_all && batchable => {
@@ -330,7 +330,7 @@ impl AppState {
                             w.approval = Some(reply);
                             w.approval_runs = runs;
                             w.approval_batchable = batchable;
-                            self.alert(if runs { "BitClaw: um script espera aprovação" } else { "BitClaw: uma alteração espera aprovação" });
+                            self.alert(if runs { "BrickBot: um script espera aprovação" } else { "BrickBot: uma alteração espera aprovação" });
                         }
                         None => {
                             let _ = reply.send(false);
@@ -340,7 +340,7 @@ impl AppState {
                 UiEvent::Done { result, usage } => {
                     self.usage = Some(usage);
                     self.work = None;
-                    self.alert(if result.is_ok() { "BitClaw: tarefa concluída" } else { "BitClaw: a tarefa parou com erro" });
+                    self.alert(if result.is_ok() { "BrickBot: tarefa concluída" } else { "BrickBot: a tarefa parou com erro" });
                     match result {
                         Ok(report) => self.print_report(&report),
                         Err(e) => self.print(vec![
@@ -412,7 +412,7 @@ impl AppState {
                 Some(staged) => match skill_install::install(&staged, &self.settings.root) {
                     Ok(dest) => vec![
                         note(&format!("skill {} instalada em {}.", staged.skill.name, dest.display())),
-                        note("ela aparece em /skills quando o BitClaw for aberto de novo."),
+                        note("ela aparece em /skills quando o BrickBot for aberto de novo."),
                     ],
                     Err(e) => vec![Line::from(Span::styled(format!("  não instalei: {e}"), fg(RED)))],
                 },
@@ -466,9 +466,9 @@ impl AppState {
             _ if command.is_some_and(|c| c.name == "/soul") => {
                 let mut lines = match crate::app::soul::load(&self.settings.root) {
                     Some(text) => text.lines().map(note).collect(),
-                    None => vec![note("sem SOUL.md. Rode `bitclaw soul` num terminal para responder às perguntas.")],
+                    None => vec![note("sem SOUL.md. Rode `brickbot soul` num terminal para responder às perguntas.")],
                 };
-                lines.push(note("mudanças no arquivo valem na próxima abertura do BitClaw."));
+                lines.push(note("mudanças no arquivo valem na próxima abertura do BrickBot."));
                 lines.push(Line::default());
                 self.print(lines)?;
             }

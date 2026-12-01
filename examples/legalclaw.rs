@@ -1,14 +1,14 @@
-//! LegalClaw: um agente novo construído só com a API pública do core, sem editar o BitClaw.
+//! LegalClaw: um agente novo construído só com a API pública do core, sem editar o BrickBot.
 //!
 //! Traz a própria ferramenta (`buscar_jurisprudencia`), o próprio aprovador e o próprio modelo
 //! (roteirizado, para rodar sem rede). Não usa o toolkit nem o Ollama.
 //!
 //! Rode com: `cargo run --example legalclaw`
 
-use bitclaw::core::agent::{ChatModel, Reply, Silent};
-use bitclaw::core::config::AgentConfig;
-use bitclaw::core::session::Session;
-use bitclaw::core::tool::{Approver, Outcome, Preview, Registry, Tool, ToolContext, ToolSpec};
+use brickbot::core::agent::{ChatModel, Reply, Silent};
+use brickbot::core::config::AgentConfig;
+use brickbot::core::session::Session;
+use brickbot::core::tool::{Approver, Outcome, Preview, Registry, Tool, ToolContext, ToolSpec};
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -45,7 +45,7 @@ impl Tool for BuscarJurisprudencia {
     fn run(&self, _ctx: &ToolContext, args: &Value) -> Outcome {
         match args.get("tema").and_then(Value::as_str) {
             Some(tema) => Outcome::Done(format!("REsp 0000/XX: decisão de exemplo sobre {tema}")),
-            None => Outcome::Error(bitclaw::core::error::Error::Tool("argumento 'tema' ausente".into())),
+            None => Outcome::Error(brickbot::core::error::Error::Tool("argumento 'tema' ausente".into())),
         }
     }
 }
@@ -63,9 +63,9 @@ impl Approver for SomenteLeitura {
 struct Roteiro(RefCell<VecDeque<Value>>);
 
 impl ChatModel for Roteiro {
-    fn complete(&self, _messages: &[Value], tools: &[ToolSpec]) -> Result<Reply, bitclaw::core::error::Error> {
+    fn complete(&self, _messages: &[Value], tools: &[ToolSpec]) -> Result<Reply, brickbot::core::error::Error> {
         assert_eq!(tools[0].name, "buscar_jurisprudencia", "o modelo recebe a ferramenta do fork");
-        let message = self.0.borrow_mut().pop_front().ok_or(bitclaw::core::error::Error::Model("roteiro esgotado".into()))?;
+        let message = self.0.borrow_mut().pop_front().ok_or(brickbot::core::error::Error::Model("roteiro esgotado".into()))?;
         Ok(Reply { message, prompt_tokens: None, output_tokens: None })
     }
 }

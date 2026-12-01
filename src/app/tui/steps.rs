@@ -1,11 +1,11 @@
 //! Passos do agente na conversa: o que ele está fazendo agora e o que já fez.
 //!
-//! Vêm das chamadas de ferramenta que o próprio BitClaw executa, então não custam token: o modelo
+//! Vêm das chamadas de ferramenta que o próprio BrickBot executa, então não custam token: o modelo
 //! não narra nada a mais. Enquanto o passo roda, a linha de status mostra `lendo AGENTS.md…`; quando
 //! termina, ele entra na conversa como `✓ leu AGENTS.md`.
 
 use super::theme::*;
-use bitclaw::tools::Outcome;
+use brickbot::tools::Outcome;
 use ratatui::text::{Line, Span};
 use serde_json::Value;
 
@@ -328,13 +328,13 @@ mod tests {
         let shown: Vec<String> = g.lines(80).iter().map(text).collect();
         assert_eq!(shown, vec!["  ▾ Executou 1 script", "    ⎿ ✓ Ran ./ola.sh", "    │ Olá, mundo!", "    │ linha 2"]);
 
-        let bad = StepResult::from_tool("run_script", &Outcome::Error(bitclaw::core::error::Error::Tool("saiu com código 3\nantes".into())));
+        let bad = StepResult::from_tool("run_script", &Outcome::Error(brickbot::core::error::Error::Tool("saiu com código 3\nantes".into())));
         let mut g = Group::new("run_script");
         g.push(args.clone(), bad.clone());
         assert_eq!(text(&g.lines(80)[1]), "    ⎿ ✗ Ran ./ola.sh · saiu com código 3");
         assert_eq!(output_lines(&bad, 80).len(), 1, "a saída da falha também aparece");
 
-        let missing = StepResult::from_tool("run_script", &Outcome::Error(bitclaw::core::error::Error::Tool("ola.sh não existe: crie o script antes com create_file".into())));
+        let missing = StepResult::from_tool("run_script", &Outcome::Error(brickbot::core::error::Error::Tool("ola.sh não existe: crie o script antes com create_file".into())));
         assert!(matches!(missing, StepResult::Error(_)), "falha antes de rodar é um erro comum");
         assert!(output_lines(&missing, 80).is_empty());
         let other = StepResult::from_tool("read_file", &Outcome::Done("a\nb".into()));

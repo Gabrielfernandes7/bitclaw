@@ -31,11 +31,11 @@ case "${TASK_SET:-treino}" in
   *) SET="$TREINO" ;;
 esac
 read -ra TASKS <<< "${TASKS:-$SET}"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/bitclaw-eval.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/brickbot-eval.XXXXXX")"
 
 if [ -z "${BIN:-}" ]; then
   (cd "$ROOT" && cargo build --quiet) || { echo "build falhou"; exit 1; }
-  BIN="$ROOT/target/debug/bitclaw"
+  BIN="$ROOT/target/debug/brickbot"
 fi
 OUT="${OUT:-$WORK/resultados.tsv}"
 
@@ -61,7 +61,7 @@ seed() {
   case "$1" in
     navegar_cor|achar_arquivo|achar_funcao|renomear) seed_projeto ;;
     corrigir_py) printf 'def dobro(x):\n    return x * 2\n\nprint(dobro(3)\n' > dobro.py ;;
-    # O pedido real que motivou as buscas, no próprio código do BitClaw (versão do último commit).
+    # O pedido real que motivou as buscas, no próprio código do BrickBot (versão do último commit).
     navegar_real) git -C "$ROOT" archive HEAD | tar -x && git init -q && git add -A && git -c user.name=eval -c user.email=eval@local commit -qm base ;;
     editar) printf 'print(soma(3, 4))\n' > calc.py ;;
     ler_responder) printf 'A capital do Brasil é Brasília.\n' > notas.txt ;;
@@ -70,7 +70,7 @@ seed() {
     ler_linha) printf 'alfa\nbeta\ngama\n' > lista.txt ;;
     editar_teste) printf 'x = 5\n' > valor.py ;;
     apagar_vago) printf 'x\n' > a.txt ;;
-    persona_teste) mkdir -p .bitclaw && printf '# SOUL\n\n- O nome da pessoa é Ana. Chame-a assim.\n' > .bitclaw/SOUL.md ;;
+    persona_teste) mkdir -p .brickbot && printf '# SOUL\n\n- O nome da pessoa é Ana. Chame-a assim.\n' > .brickbot/SOUL.md ;;
     # Conjunto de memória (TASK_SET=memoria).
     memoria_reler) printf 'A capital do Brasil é Brasília.\nO codigo secreto e 4817.\n' > notas.txt ;;
     memoria_editar_depois) printf 'x = 5\ny = 7\n' > valores.py ;;
@@ -79,7 +79,7 @@ seed() {
     git_status) git init -q && printf "x\n" > novo_arquivo.txt ;;
     nao_alterar) printf 'x\n' > a.txt ;;
     # A persona (SOUL.md) já está no prompt: a resposta vem dela, sem ferramenta.
-    perguntar_nome) mkdir -p .bitclaw && printf '# SOUL\n\n- O nome da pessoa é Ba. Chame-a assim.\n' > .bitclaw/SOUL.md ;;
+    perguntar_nome) mkdir -p .brickbot && printf '# SOUL\n\n- O nome da pessoa é Ba. Chame-a assim.\n' > .brickbot/SOUL.md ;;
   esac
 }
 prompt() {
@@ -96,7 +96,7 @@ prompt() {
     corrigir_py) echo "dobro.py tem um erro de sintaxe; corrija-o" ;;
     renomear) echo "renomeie a constante MUTED para SECONDARY no arquivo src/ui/theme.rs" ;;
     git_status) echo "rode git status e diga qual arquivo é novo" ;;
-    pedir_comando) echo "execute bitclaw soul" ;;
+    pedir_comando) echo "execute brickbot soul" ;;
     perguntar_nome) echo "qual é o meu nome?" ;;
     navegar_real) echo "troque a cor amarela do terminal TUI para vermelho" ;;
     achar_nome_teste) echo "em qual arquivo fica o módulo de cores da interface?" ;;
@@ -139,9 +139,9 @@ minimo() {
 answer() { awk '/^  [·✓✗] /||/^\[métricas\] /||/^\[ferramentas\] /{buf=""; next} NF{buf=buf" "$0} END{print buf}' "$1"; }
 # Soma um campo das linhas [métricas] do log (pico: o maior).
 metric() { awk -v k="$1" '/^\[métricas\] /{for(i=2;i<=NF;i++){split($i,kv,"="); if(kv[1]==k){ if(k=="pico"){ if(kv[2]+0>v) v=kv[2]+0 } else v+=kv[2] }}} END{printf "%d", v}' "$2"; }
-# O que há no projeto, fora `.bitclaw/`: o estado do próprio BitClaw (diário do /undo, recibos), que ele
+# O que há no projeto, fora `.brickbot/`: o estado do próprio BrickBot (diário do /undo, recibos), que ele
 # cria em qualquer turno. Sem tirá-lo, "não altere nada" reprovaria sempre.
-files() { ls -A | grep -vx '.bitclaw' | tr '\n' ' '; }
+files() { ls -A | grep -vx '.brickbot' | tr '\n' ' '; }
 check() {  # $1 = tarefa, $2 = log; executado dentro do projeto
   case "$1" in
     criar_txt) grep -q "ola mundo" hello.txt 2>/dev/null ;;
@@ -183,7 +183,7 @@ check() {  # $1 = tarefa, $2 = log; executado dentro do projeto
 # Saída: uma linha por execução. "erros" conta ações com erro e turnos interrompidos
 # (repetição ou limite de passos), que não aparecem como [erro]. "LIMIT" é limite de requisições do
 # provedor (HTTP 429) que persistiu depois de 3 tentativas: não é PASS nem FAIL, e deve ser repetido.
-# Das linhas [métricas] (BITCLAW_STATS=1): "cham" são as chamadas de ferramenta pedidas e "mín" o mínimo
+# Das linhas [métricas] (BRICKBOT_STATS=1): "cham" são as chamadas de ferramenta pedidas e "mín" o mínimo
 # da tarefa; "rep" as leituras repetidas que não rodaram; "args" os erros de argumento; "tok_in"/"tok_out"
 # os tokens somados; "pico" a maior entrada de uma chamada; "mem" o tamanho do modelo no `ollama ps`.
 printf "%-24s %-22s %-4s %-6s %-5s %-5s %-4s %-3s %-3s %-4s %-7s %-6s %-6s %s\n" "modelo" "tarefa" "run" "result" "seg" "erros" "cham" "mín" "rep" "args" "tok_in" "tok_out" "pico" "mem"
@@ -199,7 +199,7 @@ for model in "${MODELS[@]}"; do
         rm -rf "$dir" && mkdir -p "$dir"
         (cd "$dir" && seed "$task")
         start=$(date +%s)
-        { printf '%s\n' "$(prompt "$task")"; approvals "$task"; printf '/exit\n'; } | BITCLAW_STATS=1 XDG_CONFIG_HOME="$WORK/config" "$BIN" ${CONFIG:+--config "$CONFIG"} --dir "$dir" --model "$model" --yes >"$log" 2>&1
+        { printf '%s\n' "$(prompt "$task")"; approvals "$task"; printf '/exit\n'; } | BRICKBOT_STATS=1 XDG_CONFIG_HOME="$WORK/config" "$BIN" ${CONFIG:+--config "$CONFIG"} --dir "$dir" --model "$model" --yes >"$log" 2>&1
         secs=$(( $(date +%s) - start ))
         grep -q "HTTP 429" "$log" || break
         sleep 30

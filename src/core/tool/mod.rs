@@ -88,7 +88,7 @@ impl<'a> ToolContext<'a> {
 pub struct Annotations {
     // Não altera nada, nem no projeto nem fora dele: pode rodar no modo Plan, sem aprovação.
     pub read_only: bool,
-    // Remove ou sobrescreve conteúdo que já existia (com cópia em `.bitclaw/backup`, quando há).
+    // Remove ou sobrescreve conteúdo que já existia (com cópia em `.brickbot/backup`, quando há).
     pub destructive: bool,
     // Chamar de novo com os mesmos argumentos, sem alteração no meio, devolve o mesmo resultado e não
     // tem efeito colateral (ex.: ler e listar). O agente não repete essas chamadas no turno.

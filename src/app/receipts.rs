@@ -1,16 +1,16 @@
 //! Recibos de aprovação: cada decisão sobre uma alteração ou execução de script vai para
-//! `.bitclaw/approvals.jsonl`, com o tipo, o título da prévia e quem decidiu. Só registra: a decisão é
+//! `.brickbot/approvals.jsonl`, com o tipo, o título da prévia e quem decidiu. Só registra: a decisão é
 //! a do `Approver` embrulhado. Aprovação em lote (`a` na interface) aparece como do usuário, porque a
 //! resposta chega pela interface, e não há como distinguir daqui.
 
-use bitclaw::tools::{Approver, Preview, PreviewKind};
+use brickbot::tools::{Approver, Preview, PreviewKind};
 use serde_json::json;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const RECEIPTS_FILE: &str = ".bitclaw/approvals.jsonl";
+pub const RECEIPTS_FILE: &str = ".brickbot/approvals.jsonl";
 
 pub struct Recorded {
     inner: Box<dyn Approver>,
@@ -64,10 +64,10 @@ impl Approver for Recorded {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bitclaw::tools::{AutoApprover, PreviewLine};
+    use brickbot::tools::{AutoApprover, PreviewLine};
 
     fn root(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("bitclaw-receipts-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("brickbot-receipts-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d.canonicalize().unwrap()

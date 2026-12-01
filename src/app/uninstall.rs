@@ -1,5 +1,5 @@
-//! `bitclaw uninstall`: apaga o binário instalado e todo o resíduo do BitClaw: o estado global
-//! (`~/.config/bitclaw`), restos de instalação e atualização e, com `--purge`, as pastas `.bitclaw/`
+//! `brickbot uninstall`: apaga o binário instalado e todo o resíduo do BrickBot: o estado global
+//! (`~/.config/brickbot`), restos de instalação e atualização e, com `--purge`, as pastas `.brickbot/`
 //! dos projetos (backup, recibos, `/undo`, skills instaladas). O `AGENTS.md` e o código ficam: são seus.
 
 use std::fs;
@@ -14,9 +14,9 @@ struct Plan {
     // Por que o binário fica (a dica de como removê-lo).
     binary_note: Option<String>,
     config: Option<PathBuf>,
-    // Restos de instalação e atualização: `.bitclaw.install`, `.bitclaw.update` e `bitclaw-update-*` no temp.
+    // Restos de instalação e atualização: `.brickbot.install`, `.brickbot.update` e `brickbot-update-*` no temp.
     leftovers: Vec<PathBuf>,
-    // Pastas `.bitclaw/` de projetos (as anotadas e a da pasta atual).
+    // Pastas `.brickbot/` de projetos (as anotadas e a da pasta atual).
     projects: Vec<PathBuf>,
 }
 
@@ -26,7 +26,7 @@ fn binary_verdict(exe: &Path) -> Result<(), String> {
         return Err(format!("{shown} é um binário de desenvolvimento (cargo build): fica onde está; apague a pasta target se quiser."));
     }
     if shown.contains("/.cargo/bin/") {
-        return Err("o binário veio do cargo install: desinstale com `cargo uninstall bitclaw`.".into());
+        return Err("o binário veio do cargo install: desinstale com `cargo uninstall brickbot`.".into());
     }
     Ok(())
 }
@@ -35,7 +35,7 @@ fn binary_verdict(exe: &Path) -> Result<(), String> {
 fn leftovers(exe: &Path, tmp: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     if let Some(dir) = exe.parent() {
-        for name in [".bitclaw.install", ".bitclaw.update"] {
+        for name in [".brickbot.install", ".brickbot.update"] {
             let p = dir.join(name);
             if p.symlink_metadata().is_ok() {
                 out.push(p);
@@ -47,7 +47,7 @@ fn leftovers(exe: &Path, tmp: &Path) -> Vec<PathBuf> {
             .flatten()
             .filter(|e| {
                 let n = e.file_name().to_string_lossy().into_owned();
-                n.starts_with("bitclaw-update-") || n.starts_with("bitclaw-install.") || n.starts_with("bitclaw-fresh-")
+                n.starts_with("brickbot-update-") || n.starts_with("brickbot-install.") || n.starts_with("brickbot-fresh-")
             })
             .map(|e| e.path())
             .collect();
@@ -57,14 +57,14 @@ fn leftovers(exe: &Path, tmp: &Path) -> Vec<PathBuf> {
     out
 }
 
-// A pasta `.bitclaw/` de cada projeto, se existe de verdade: um diretório com esse nome, nunca um link.
+// A pasta `.brickbot/` de cada projeto, se existe de verdade: um diretório com esse nome, nunca um link.
 // O nome fixo é a trava: o registro é um arquivo de texto e não pode apontar para outra coisa.
 fn project_dirs(roots: &[PathBuf]) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
     for root in roots {
-        let dir = root.join(".bitclaw");
+        let dir = root.join(".brickbot");
         let real = dir.symlink_metadata().is_ok_and(|m| m.is_dir() && !m.file_type().is_symlink());
-        if real && dir.file_name().is_some_and(|n| n == ".bitclaw") && !out.contains(&dir) {
+        if real && dir.file_name().is_some_and(|n| n == ".brickbot") && !out.contains(&dir) {
             out.push(dir);
         }
     }
@@ -115,7 +115,7 @@ fn confirmed(question: &str) -> Result<bool, String> {
     Ok(matches!(answer.trim().to_lowercase().as_str(), "s" | "sim" | "y" | "yes"))
 }
 
-// O comando inteiro. Sem `--yes`, mostra o que vai apagar e pergunta. `purge` inclui as pastas `.bitclaw/`
+// O comando inteiro. Sem `--yes`, mostra o que vai apagar e pergunta. `purge` inclui as pastas `.brickbot/`
 // dos projetos; sem ele, elas são listadas e (num terminal) perguntadas à parte.
 pub fn run(yes: bool, purge: bool) -> Result<String, String> {
     let exe = std::env::current_exe().and_then(|p| p.canonicalize()).map_err(|e| format!("não achei o próprio binário: {e}"))?;
@@ -134,7 +134,7 @@ pub fn run(yes: bool, purge: bool) -> Result<String, String> {
     }
     if now.is_empty() && plan.projects.is_empty() {
         return Ok(match plan.binary_note {
-            Some(note) => format!("não há resíduo do BitClaw para apagar. {note}"),
+            Some(note) => format!("não há resíduo do BrickBot para apagar. {note}"),
             None => "não há nada para apagar.".into(),
         });
     }
@@ -147,7 +147,7 @@ pub fn run(yes: bool, purge: bool) -> Result<String, String> {
         println!("fica: {note}");
     }
     if !plan.projects.is_empty() && !purge {
-        println!("pastas .bitclaw/ de projetos (backup, recibos, /undo e skills instaladas):");
+        println!("pastas .brickbot/ de projetos (backup, recibos, /undo e skills instaladas):");
         for p in &plan.projects {
             println!("  {} ({})", p.display(), human(size(p)));
         }
@@ -158,7 +158,7 @@ pub fn run(yes: bool, purge: bool) -> Result<String, String> {
         return Ok("nada foi apagado.".into());
     }
     // Sem `--purge`, num terminal e sem `--yes`: pergunta à parte pelas pastas dos projetos.
-    if !purge && !yes && !plan.projects.is_empty() && confirmed("apagar também as pastas .bitclaw/ desses projetos?")? {
+    if !purge && !yes && !plan.projects.is_empty() && confirmed("apagar também as pastas .brickbot/ desses projetos?")? {
         now.extend(plan.projects.clone());
     }
     remove(&now)?;
@@ -167,9 +167,9 @@ pub fn run(yes: bool, purge: bool) -> Result<String, String> {
     let kept = if kept_dirs.is_empty() {
         String::new()
     } else {
-        format!(" Ficaram as pastas .bitclaw/ de: {}. Apague à mão se quiser (rm -rf), ou rode de novo com --purge antes de desinstalar.", kept_dirs.join(", "))
+        format!(" Ficaram as pastas .brickbot/ de: {}. Apague à mão se quiser (rm -rf), ou rode de novo com --purge antes de desinstalar.", kept_dirs.join(", "))
     };
-    Ok(format!("bitclaw desinstalado. Até a próxima!{kept}"))
+    Ok(format!("brickbot desinstalado. Até a próxima!{kept}"))
 }
 
 #[cfg(test)]
@@ -177,7 +177,7 @@ mod tests {
     use super::*;
 
     fn tempdir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("bitclaw-uninstall-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brickbot-uninstall-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -186,45 +186,45 @@ mod tests {
     #[test]
     fn removes_the_binary_the_global_state_and_the_leftovers() {
         let dir = tempdir("ok");
-        let exe = dir.join("bin/bitclaw");
-        let config = dir.join("config/bitclaw");
+        let exe = dir.join("bin/brickbot");
+        let config = dir.join("config/brickbot");
         let tmp = dir.join("tmp");
-        for d in [exe.parent().unwrap(), &config, &tmp.join("bitclaw-update-123")] {
+        for d in [exe.parent().unwrap(), &config, &tmp.join("brickbot-update-123")] {
             fs::create_dir_all(d).unwrap();
         }
         fs::write(&exe, "bin").unwrap();
-        fs::write(dir.join("bin/.bitclaw.install"), "x").unwrap();
+        fs::write(dir.join("bin/.brickbot.install"), "x").unwrap();
         fs::write(config.join("welcomed"), "").unwrap();
-        fs::write(tmp.join("outra-coisa"), "não é do bitclaw").unwrap();
+        fs::write(tmp.join("outra-coisa"), "não é do brickbot").unwrap();
         let p = plan(&exe, Some(&config), &tmp, &[]);
         assert_eq!(p.binary, Some(exe.clone()));
         assert_eq!(p.config, Some(config.clone()));
-        assert_eq!(p.leftovers, vec![dir.join("bin/.bitclaw.install"), tmp.join("bitclaw-update-123")]);
+        assert_eq!(p.leftovers, vec![dir.join("bin/.brickbot.install"), tmp.join("brickbot-update-123")]);
         let all: Vec<PathBuf> = [p.binary.clone().into_iter().collect::<Vec<_>>(), p.config.into_iter().collect(), p.leftovers].concat();
         remove(&all).unwrap();
-        assert!(!exe.exists() && !config.exists() && !tmp.join("bitclaw-update-123").exists());
-        assert!(tmp.join("outra-coisa").exists(), "só apaga o que é do bitclaw");
+        assert!(!exe.exists() && !config.exists() && !tmp.join("brickbot-update-123").exists());
+        assert!(tmp.join("outra-coisa").exists(), "só apaga o que é do brickbot");
     }
 
     #[test]
-    fn project_folders_are_found_only_when_they_are_real_bitclaw_directories() {
+    fn project_folders_are_found_only_when_they_are_real_brickbot_directories() {
         let dir = tempdir("proj");
         let (a, b, c, d) = (dir.join("a"), dir.join("b"), dir.join("c"), dir.join("d"));
         for p in [&a, &b, &c, &d] {
             fs::create_dir_all(p).unwrap();
         }
-        fs::create_dir_all(a.join(".bitclaw/backup")).unwrap();
-        fs::write(a.join(".bitclaw/backup/x"), "conteúdo").unwrap();
-        // `.bitclaw` que é arquivo, e `.bitclaw` que é link para outra pasta (que não pode ser apagada).
-        fs::write(b.join(".bitclaw"), "arquivo").unwrap();
+        fs::create_dir_all(a.join(".brickbot/backup")).unwrap();
+        fs::write(a.join(".brickbot/backup/x"), "conteúdo").unwrap();
+        // `.brickbot` que é arquivo, e `.brickbot` que é link para outra pasta (que não pode ser apagada).
+        fs::write(b.join(".brickbot"), "arquivo").unwrap();
         let alvo = dir.join("alvo-importante");
         fs::create_dir_all(&alvo).unwrap();
         #[cfg(unix)]
-        std::os::unix::fs::symlink(&alvo, c.join(".bitclaw")).unwrap();
+        std::os::unix::fs::symlink(&alvo, c.join(".brickbot")).unwrap();
         let found = project_dirs(&[a.clone(), a.clone(), b, c.clone(), d, dir.join("nao-existe")]);
-        assert_eq!(found, vec![a.join(".bitclaw")]);
+        assert_eq!(found, vec![a.join(".brickbot")]);
         remove(&found).unwrap();
-        assert!(!a.join(".bitclaw").exists() && a.exists());
+        assert!(!a.join(".brickbot").exists() && a.exists());
         assert!(alvo.exists(), "o link nunca é seguido");
     }
 
@@ -235,11 +235,11 @@ mod tests {
         fs::create_dir_all(&config).unwrap();
         let tmp = dir.join("tmp");
         fs::create_dir_all(&tmp).unwrap();
-        let dev = plan(Path::new("/x/ClawBit/target/release/bitclaw"), Some(&config), &tmp, &[]);
+        let dev = plan(Path::new("/x/ClawBit/target/release/brickbot"), Some(&config), &tmp, &[]);
         assert_eq!(dev.binary, None);
         assert!(dev.binary_note.unwrap().contains("desenvolvimento"));
         assert_eq!(dev.config, Some(config.clone()));
-        let cargo = plan(Path::new("/Users/a/.cargo/bin/bitclaw"), None, &tmp, &[]);
+        let cargo = plan(Path::new("/Users/a/.cargo/bin/brickbot"), None, &tmp, &[]);
         assert_eq!(cargo.binary, None);
         assert!(cargo.binary_note.unwrap().contains("cargo uninstall"));
         assert_eq!(cargo.config, None);

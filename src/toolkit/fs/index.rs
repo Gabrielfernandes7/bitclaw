@@ -162,7 +162,7 @@ mod tests {
     use super::*;
 
     fn project(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("bitclaw-index-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brickbot-index-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("src")).unwrap();
         fs::write(dir.join("src/sandbox.rs"), "//! caminhos\npub fn resolve_path(p: &str) {}\n").unwrap();

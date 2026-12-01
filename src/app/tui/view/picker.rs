@@ -2,7 +2,7 @@
 
 use super::keys::key_hints;
 use super::super::{Settings, theme::*};
-use bitclaw::skills::{self, Skill};
+use brickbot::skills::{self, Skill};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;

@@ -1,8 +1,8 @@
 //! Saída para a conversa: cabeçalho, avisos, prévias e relatório do turno.
 
 use super::theme::{YELLOW, bold};
-use bitclaw::agent::TurnReport;
-use bitclaw::tools::Outcome;
+use brickbot::agent::TurnReport;
+use brickbot::tools::Outcome;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
@@ -207,7 +207,7 @@ fn thousands(n: u64) -> String {
 #[cfg(test)]
 mod receipt_tests {
     use super::*;
-    use bitclaw::agent::Action;
+    use brickbot::agent::Action;
     use serde_json::json;
     use std::time::Duration;
 
@@ -224,7 +224,7 @@ mod receipt_tests {
             action("edit_file", Some("a.rs"), true, Outcome::Done("ok".into())),
             action("create_file", Some("b.rs"), true, Outcome::Done("ok".into())),
             action("delete_file", Some("c.rs"), true, Outcome::Refused("não".into())),
-            action("read_file", Some("x"), false, Outcome::Error(bitclaw::core::error::Error::Tool("não existe".into()))),
+            action("read_file", Some("x"), false, Outcome::Error(brickbot::core::error::Error::Tool("não existe".into()))),
         ], ..Default::default() };
         report.stats.elapsed = Duration::from_millis(14_300);
         report.stats.prompt_tokens = 1_100;
@@ -253,10 +253,10 @@ mod receipt_tests {
     }
 }
 
-// O que o BitClaw fez por conta própria para o modelo pequeno acertar o turno: conserto de argumento,
+// O que o BrickBot fez por conta própria para o modelo pequeno acertar o turno: conserto de argumento,
 // chamada escrita como texto, repetição e chamada barrada. Fica invisível sem isto, e é o que mais
 // ajuda a entender por que um SLM "funcionou". Vazio quando o modelo acertou sozinho.
-pub(super) fn harness_note(stats: &bitclaw::agent::TurnStats) -> Option<String> {
+pub(super) fn harness_note(stats: &brickbot::agent::TurnStats) -> Option<String> {
     let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
     let parts: Vec<String> = [
         (stats.repaired, "chamada consertada", "chamadas consertadas"),
@@ -268,7 +268,7 @@ pub(super) fn harness_note(stats: &bitclaw::agent::TurnStats) -> Option<String> 
     .filter(|(n, ..)| *n > 0)
     .map(|(n, one, many)| plural(n, one, many))
     .collect();
-    (!parts.is_empty()).then(|| format!("↳ BitClaw ajudou: {}", parts.join(" · ")))
+    (!parts.is_empty()).then(|| format!("↳ BrickBot ajudou: {}", parts.join(" · ")))
 }
 
 #[cfg(test)]
@@ -277,11 +277,11 @@ mod harness_tests {
 
     #[test]
     fn the_harness_note_lists_only_what_happened() {
-        let mut stats = bitclaw::agent::TurnStats::default();
+        let mut stats = brickbot::agent::TurnStats::default();
         assert_eq!(harness_note(&stats), None, "modelo acertou sozinho");
         stats.repaired = 1;
         stats.blocked = 2;
-        assert_eq!(harness_note(&stats).unwrap(), "↳ BitClaw ajudou: 1 chamada consertada · 2 chamadas barradas");
+        assert_eq!(harness_note(&stats).unwrap(), "↳ BrickBot ajudou: 1 chamada consertada · 2 chamadas barradas");
     }
 }
 

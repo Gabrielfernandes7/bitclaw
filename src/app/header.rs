@@ -1,6 +1,6 @@
 //! Texto do cabeçalho: a linha do projeto e a do modelo com o esforço e o provedor.
 
-use bitclaw::models::Effort;
+use brickbot::models::Effort;
 use std::path::Path;
 
 // `Projeto (ClawBit) /caminho/do/projeto`: o nome da pasta e o caminho inteiro.
