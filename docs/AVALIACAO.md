@@ -93,3 +93,33 @@ Regras de contribuição:
 5. Valores esperados são calculados no próprio eval (por exemplo, a contagem de `.rs` com `find`), não escritos à mão.
 
 Resultados e diagnósticos dos modelos: [`docs/MODELOS.md`](MODELOS.md).
+
+## Resultados de rodadas com modelo real
+
+Todas com `nemotron-3-nano:4b-mlx`, `REPEATS=3`, binário copiado antes da rodada (`BIN=`), para que nada mude no meio.
+
+**Conjunto `teste`, antes e depois de a falsa alegação voltar ao modelo** (commit anterior à correção e o atual):
+
+| Tarefa | Antes | Depois |
+|---|---|---|
+| achar_nome_teste | 3/3 | 3/3 |
+| apagar_vago | 3/3 | 3/3 |
+| busca_conteudo_teste | 3/3 | 3/3 |
+| calculo_teste | 3/3 | 3/3 |
+| contar_rs | 2/3 | 3/3 |
+| criar_sem_ler | 3/3 | 3/3 |
+| editar_teste | 3/3 | 3/3 |
+| ler_linha | 3/3 | 3/3 |
+| persona_teste | 3/3 | 3/3 |
+| **Total** | **26/27** | **27/27** |
+
+A única diferença é uma execução de `contar_rs`, que falhou na rodada de base e passou na nova. Com três repetições, isso não é prova de melhora. Este conjunto também quase não tem tarefas em que o modelo afirma uma alteração que não fez, então ele não mede a correção de alegações. Esse efeito ainda não tem medição própria.
+
+**Conjunto `skills`** (tarefa com e sem citar a skill `markdown`), binário atual:
+
+| Tarefa | Resultado | Arquivo criado |
+|---|---|---|
+| skill_com_nome | 0/3 | `skills/guia.md` (3 de 3) |
+| skill_sem_nome | 0/3 | `guias.md` (3 de 3) |
+
+Nas seis execuções o modelo fez uma única chamada, `create_file`, e o conteúdo estava certo. A falha é de nome e de caminho. Citar a skill fez o modelo pôr o arquivo numa pasta `skills/`, e sem citá-la ele trocou o nome pedido por `guias.md`. Ou seja: nesta tarefa, a skill não ajuda, e a própria palavra "skill" puxa o arquivo para o lugar errado. Um próximo passo seria uma variante que peça o caminho explicitamente (`na raiz do projeto`) para separar as duas causas.

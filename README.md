@@ -164,7 +164,7 @@ let relatorio = sessao.submit("liste os arquivos", &Silent)?;
 
 `modelo` é qualquer implementação de `bitclaw::agent::ChatModel`. O adaptador do Ollama está em `bitclaw::ollama`, mas o core não depende dele. Uma ferramenta nova implementa `bitclaw::tools::Tool` (`name`, `spec` e `run`) e entra no `Registry`; `spec` descreve a ferramenta sem formato de provedor, e cada adaptador a traduz para a sua API. As ferramentas de arquivo e `run_script` vêm do `bitclaw::toolkit` e são opcionais. Um agente completo, com ferramenta, aprovador e modelo próprios, está em `examples/legalclaw.rs` (`cargo run --example legalclaw`).
 
-Como biblioteca, o núcleo não precisa de terminal nem de rede. No `Cargo.toml` do seu projeto, use `bitclaw = { ..., default-features = false }` para ficar só com o núcleo e o toolkit (que trazem `serde`, `toml` e `sha2`). Acrescente a feature `http` se quiser os adaptadores de provedor (`bitclaw::ollama`, `bitclaw::openrouter`). A feature `app` é o terminal e o binário, e é o padrão.
+Como biblioteca, o núcleo não precisa de terminal nem de rede, e esse uso já foi testado de fora do repositório: um crate separado, com o agente do exemplo, compilado contra o GitHub com `default-features = false`, rodou um turno com ferramenta e roteiro de modelo. No `Cargo.toml` do seu projeto, use `bitclaw = { ..., default-features = false }` para ficar só com o núcleo e o toolkit (que trazem `serde`, `toml` e `sha2`). Acrescente a feature `http` se quiser os adaptadores de provedor (`bitclaw::ollama`, `bitclaw::openrouter`). A feature `app` é o terminal e o binário, e é o padrão.
 
 ## Uso no prompt
 
@@ -296,7 +296,7 @@ O `curl` do `install.sh` e a consulta do `bitclaw update` não usam credenciais:
 
 - Modelos pequenos às vezes escrevem a chamada de ferramenta como texto. Há um fallback que reconhece três formatos (`calls_from_text` em `src/core/agent/text_calls.rs`): JSON (`{"name": ..., "arguments": ...}`), tokens especiais (`read_file{path:<|"|>a.txt<|"|>}`, inclusive várias coladas na linha) e estilo Python (`create_file(path="a.py", content="...")`). A chamada é regravada no histórico como `tool_calls`, para o resultado responder a uma chamada do modelo.
 - Leituras idênticas (`list_dir`, `read_file`, `grep_files`, `find_files`) não rodam duas vezes no mesmo turno: o modelo recebe um aviso e, se insistir, uma última rodada sem ferramentas para responder. Resposta totalmente vazia é pedida de novo, até duas vezes por turno.
-- O modelo pode afirmar que concluiu uma tarefa sem ter aplicado todas as edições. Confira o arquivo. O programa avisa nos casos mais óbvios, mas não é garantia.
+- O modelo pode afirmar que concluiu uma tarefa sem ter aplicado todas as edições. Quando o texto final afirma algo que as ações do turno não confirmam (criou, alterou, removeu, executou), o problema volta ao modelo e ele responde de novo, uma vez. Se ainda assim afirmar algo falso, o programa avisa. Confira o arquivo: não é garantia.
 - Ferramentas ainda são só as embutidas: não há carregamento de ferramentas externas nem de skills.
 
 ## Estrutura
