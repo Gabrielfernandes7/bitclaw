@@ -49,6 +49,14 @@ pub(super) struct AppState {
     pub(super) focused: Option<bool>,
 }
 
+// O que a paleta pediu que a interface fizesse além de mudar o estado. Hoje: rodar um comando.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum PaletteEffect {
+    None,
+    // Roda o comando (como se tivesse sido digitado). Precisa do worker, então a `App` executa.
+    Submit(&'static str),
+}
+
 // O que uma tecla fez numa decisão pendente.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Decision {
@@ -300,6 +308,49 @@ impl AppState {
     }
 
     // Teclas do painel de skills. Devolve `true` para sair (o painel nunca sai do programa).
+    // Teclas da paleta (`ctrl+k`). Mexe só no estado; o que precisa do worker volta como `PaletteEffect`.
+    pub(super) fn palette_input(&mut self, key: KeyEvent) -> PaletteEffect {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let Some(p) = self.palette.as_mut() else { return PaletteEffect::None };
+        let last = palette_rows(p).len().saturating_sub(1);
+        let chosen = p.chosen();
+        match key.code {
+            KeyCode::Esc => self.palette = None,
+            KeyCode::Char('c' | 'k') if ctrl => self.palette = None,
+            KeyCode::Up => p.index = p.index.saturating_sub(1),
+            KeyCode::Down => p.index = (p.index + 1).min(last),
+            KeyCode::Backspace => {
+                p.query.pop();
+                p.index = 0;
+            }
+            KeyCode::Char(c) if !ctrl => {
+                p.query.push(c);
+                p.index = 0;
+            }
+            KeyCode::Tab => {
+                if let Some(Action::Command(name)) = chosen {
+                    self.palette = None;
+                    self.editor = new_editor();
+                    self.editor.insert_str(if ARG_COMMANDS.contains(&name) { format!("{name} ") } else { name.to_string() });
+                }
+            }
+            KeyCode::Enter => {
+                self.palette = None;
+                match chosen {
+                    Some(Action::Command(name)) => return PaletteEffect::Submit(name),
+                    Some(Action::Jump(forward)) => self.jump_to_change(forward),
+                    Some(Action::ToggleSteps) => {
+                        self.transcript.toggle_last();
+                    }
+                    Some(Action::End) => self.transcript.scroll_to_end(),
+                    None => {}
+                }
+            }
+            _ => {}
+        }
+        PaletteEffect::None
+    }
+
     // Teclas de uma decisão pendente (executar um script, alterar um arquivo). `s` aprova; `a` aprova o resto do
     // turno quando a decisão permite; `n`, Esc e Enter recusam; Ctrl+C recusa e marca o turno para cancelar. Outras
     // teclas são engolidas e a decisão continua pendente.
@@ -620,5 +671,25 @@ mod tests {
     fn keys_that_are_not_scroll_keys_pass_through() {
         let mut st = state();
         assert!(!st.scroll_key(key(KeyCode::Char('a'))));
+    }
+
+    #[test]
+    fn escape_closes_the_palette_without_running_anything() {
+        let mut st = state();
+        st.palette = Some(CommandPalette::new());
+        assert_eq!(st.palette_input(key(KeyCode::Esc)), PaletteEffect::None);
+        assert!(st.palette.is_none());
+    }
+
+    #[test]
+    fn enter_on_a_filtered_command_asks_to_run_it_and_closes() {
+        let mut st = state();
+        st.palette = Some(CommandPalette::new());
+        for c in "model".chars() {
+            assert_eq!(st.palette_input(key(KeyCode::Char(c))), PaletteEffect::None);
+        }
+        let effect = st.palette_input(key(KeyCode::Enter));
+        assert!(matches!(effect, PaletteEffect::Submit(name) if name.contains("model")), "{effect:?}");
+        assert!(st.palette.is_none(), "a paleta fecha ao escolher");
     }
 }

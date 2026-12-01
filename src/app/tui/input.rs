@@ -1,52 +1,17 @@
 //! Entrada do usuário: teclas, painéis e comandos com `/`.
 
 use super::*;
-use super::state::Decision;
+use super::state::{Decision, PaletteEffect};
 
 impl App {
 
     // Teclas da paleta (`ctrl+k`). Enter faz a ação escolhida; Tab põe o comando no editor, para
     // completar o argumento; Esc fecha. Devolve `true` para sair (só se a ação for `/exit`).
     pub(super) fn palette_key(&mut self, key: KeyEvent) -> io::Result<bool> {
-        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-        let Some(p) = self.palette.as_mut() else { return Ok(false) };
-        let last = palette_rows(p).len().saturating_sub(1);
-        let chosen = p.chosen();
-        match key.code {
-            KeyCode::Esc => self.palette = None,
-            KeyCode::Char('c' | 'k') if ctrl => self.palette = None,
-            KeyCode::Up => p.index = p.index.saturating_sub(1),
-            KeyCode::Down => p.index = (p.index + 1).min(last),
-            KeyCode::Backspace => {
-                p.query.pop();
-                p.index = 0;
-            }
-            KeyCode::Char(c) if !ctrl => {
-                p.query.push(c);
-                p.index = 0;
-            }
-            KeyCode::Tab => {
-                if let Some(Action::Command(name)) = chosen {
-                    self.palette = None;
-                    self.editor = new_editor();
-                    self.editor.insert_str(if ARG_COMMANDS.contains(&name) { format!("{name} ") } else { name.to_string() });
-                }
-            }
-            KeyCode::Enter => {
-                self.palette = None;
-                match chosen {
-                    Some(Action::Command(name)) => return self.submit(name),
-                    Some(Action::Jump(forward)) => self.jump_to_change(forward),
-                    Some(Action::ToggleSteps) => {
-                        self.transcript.toggle_last();
-                    }
-                    Some(Action::End) => self.transcript.scroll_to_end(),
-                    None => {}
-                }
-            }
-            _ => {}
+        match self.palette_input(key) {
+            PaletteEffect::None => Ok(false),
+            PaletteEffect::Submit(name) => self.submit(name),
         }
-        Ok(false)
     }
 
     // Trata uma tecla. Devolve `true` para sair.
