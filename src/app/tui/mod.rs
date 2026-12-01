@@ -22,6 +22,7 @@ pub mod soul_screen;
 mod transcript;
 mod markdown;
 mod steps;
+mod state;
 mod theme;
 mod types;
 mod view;
@@ -31,6 +32,7 @@ use self::commands::{ARG_COMMANDS, COMMANDS, Cmd, ModelAction, Setting, parse_co
 use self::history::History;
 pub use self::types::{ModelFactory, Settings};
 use self::types::{Next, Work};
+use self::state::AppState;
 use self::mention::Mention;
 use self::view::*;
 use self::worker::{Command, UiEvent, worker};
@@ -73,56 +75,29 @@ fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 struct App {
     terminal: DefaultTerminal,
-    editor: TextArea<'static>,
-    work: Option<Work>,
-    usage: Option<Usage>,
-    settings: Settings,
     commands: Sender<Command>,
     events: Receiver<UiEvent>,
     cancel: Arc<AtomicBool>,
-    // Item escolhido no menu de comandos.
-    menu_index: usize,
-    // A conversa, a rolagem e a seleção.
-    transcript: Transcript,
-    // Onde a conversa foi desenhada da última vez, para saber o que o mouse clicou.
-    chat_area: Rect,
-    // Arrastando para selecionar: o botão foi apertado dentro da conversa e ainda não soltou.
-    dragging: bool,
-    // Aviso curto no rodapé (ex.: "copiado") e quando apareceu.
-    flash: Option<(Instant, String)>,
-    // A saudação do mascote está rodando no topo da conversa. Termina sozinha, ou na primeira tecla.
-    greeting: bool,
-    history: History,
-    // Painel de skills aberto, se houver.
-    picker: Option<Picker>,
-    // Painel de modelos aberto, se houver.
-    model_picker: Option<ModelPicker>,
-    // Painel de esforço aberto, se houver.
-    effort_panel: Option<EffortPanel>,
-    // Paleta de comandos (`ctrl+k`) aberta, se houver.
-    palette: Option<CommandPalette>,
-    // O número do mascote em andamento (a saudação de abertura).
-    play: Option<(Instant, brand::Mood)>,
-    // `Esc` fechou as sugestões de `@`; voltam ao digitar de novo.
-    mention_off: bool,
-    // Painel `/status`, se estiver aberto.
-    status_panel: Option<StatusPanel>,
-    // Turnos, passos e tempo da sessão, mostrados no painel `/status`.
-    stats: SessionStats,
-    // Chamadas seguidas da mesma ferramenta, ainda sem ir para a conversa (viram um bloco só).
-    group: Option<steps::Group>,
-    // O que fazer ao sair da interface (`/restart-dev`, `/welcome-dev`, `/openrouter`); ver `Next`.
-    next: Next,
     // `/skill install`: o download em andamento (numa thread) e a skill baixada que espera `yes` ou `no`.
     skill_job: Option<Receiver<Result<Staged, String>>>,
-    skill_pending: Option<Staged>,
-    // Avisos fora da janela (`/notify`, `BITCLAW_NOTIFY=1`) e se o terminal está em foco. `None`: o
-    // terminal ainda não disse (ou não informa foco), e o aviso sai, já que foi pedido.
-    notify: bool,
-    focused: Option<bool>,
     // Protocolo gráfico do terminal para o mascote (iTerm2, Kitty, Sixel). None = fallback textual.
     graphics: Option<brand::Graphics>,
     mascot_proto: Option<ratatui_image::protocol::Protocol>,
+    // Estado da interface: a parte que o desenho e as teclas leem e mudam.
+    state: AppState,
+}
+
+impl std::ops::Deref for App {
+    type Target = AppState;
+    fn deref(&self) -> &AppState {
+        &self.state
+    }
+}
+
+impl std::ops::DerefMut for App {
+    fn deref_mut(&mut self) -> &mut AppState {
+        &mut self.state
+    }
 }
 
 // Roda a interface até o usuário sair. `make_session` roda na thread do agente.
@@ -166,35 +141,39 @@ where
 
     let mut app = App {
         terminal,
-        editor: new_editor(),
-        work: None,
-        usage: None,
-        settings,
         commands,
         events,
         cancel,
-        menu_index: 0,
-        transcript: Transcript::default(),
-        chat_area: Rect::default(),
-        dragging: false,
-        flash: None,
-        greeting: false,
-        history: History::default(),
-        picker: None,
-        model_picker: None, effort_panel: None, palette: None,
-        // Ao abrir, o mascote faz um dos números, sorteado a cada abertura.
-        play: Some((Instant::now(), initial_mood)),
-        mention_off: false,
-        status_panel: None,
-        stats: SessionStats::new(),
-        group: None,
-        next: Next::Quit,
         skill_job: None,
-        skill_pending: None,
-        notify: std::env::var("BITCLAW_NOTIFY").is_ok_and(|v| !v.is_empty() && v != "0"),
-        focused: None,
         graphics,
         mascot_proto: initial_proto,
+        state: AppState {
+            editor: new_editor(),
+            work: None,
+            usage: None,
+            settings,
+            menu_index: 0,
+            transcript: Transcript::default(),
+            chat_area: Rect::default(),
+            dragging: false,
+            flash: None,
+            greeting: false,
+            history: History::default(),
+            picker: None,
+            model_picker: None,
+            effort_panel: None,
+            palette: None,
+            // Ao abrir, o mascote faz um dos números, sorteado a cada abertura.
+            play: Some((Instant::now(), initial_mood)),
+            mention_off: false,
+            status_panel: None,
+            stats: SessionStats::new(),
+            group: None,
+            next: Next::Quit,
+            skill_pending: None,
+            notify: std::env::var("BITCLAW_NOTIFY").is_ok_and(|v| !v.is_empty() && v != "0"),
+            focused: None,
+        },
     };
     let result = app.event_loop();
 
@@ -282,7 +261,8 @@ impl App {
             let mentions = self.mention_matches().map(|m| m.entries).unwrap_or_default();
             // O que o modelo gera ao vivo fica embaixo, junto do editor, em até um terço da tela.
             let live_rows = view::live_lines(self.work.as_ref(), size.width).len().min(usize::from(size.height / 3));
-            let App { terminal, editor, work, usage, settings, menu_index, picker, model_picker, effort_panel, palette, status_panel, stats, transcript, flash, chat_area, mascot_proto, .. } = self;
+            let App { terminal, mascot_proto, state, .. } = self;
+            let AppState { editor, work, usage, settings, menu_index, picker, model_picker, effort_panel, palette, status_panel, stats, transcript, flash, chat_area, .. } = state;
             let view = View {
                 editor,
                 work: work.as_ref(),
@@ -303,7 +283,8 @@ impl App {
                 mascot_image: mascot_proto.as_ref(),
             };
             terminal.draw(|f| *chat_area = draw(f, &view)).map_err(|e| e.to_string())?;
-            self.transcript.clamp(usize::from(self.chat_area.height));
+            let chat_rows = usize::from(self.chat_area.height);
+            self.transcript.clamp(chat_rows);
             let wait = if busy { BUSY_POLL } else { IDLE_POLL };
             if self.wait_and_handle(wait, &mut dirty)? {
                 return Ok(());
@@ -349,7 +330,8 @@ impl App {
                 let inside = ev.row >= chat.y && ev.row < chat.y + chat.height && ev.column >= chat.x;
                 self.transcript.selection = None;
                 // Clique no cabeçalho de um bloco de passos abre ou fecha os comandos.
-                if inside && self.transcript.toggle_at_row(self.point_at(ev.column, ev.row).row) {
+                let row = self.point_at(ev.column, ev.row).row;
+                if inside && self.transcript.toggle_at_row(row) {
                     self.dragging = false;
                     return;
                 }
