@@ -10,7 +10,9 @@
 
 use crate::core::error::Error;
 use super::children;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, Read};
+use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -19,6 +21,39 @@ use std::time::{Duration, Instant};
 // Quanto esperar os leitores depois que o processo termina. Um neto que escapou do grupo pode manter
 // o fluxo aberto; passou disso, o que já foi lido é o que vale.
 const DRAIN_GRACE: Duration = Duration::from_millis(500);
+
+/// Confinamento de código que o modelo pede para rodar (`run_python`, `run_script`). No macOS, o processo
+/// roda no `sandbox-exec` do sistema: sem rede e com escrita só dentro da pasta do projeto. Em outros
+/// sistemas não há confinamento, e quem chama avisa isso na prévia.
+pub const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
+
+pub fn confinement_available() -> bool {
+    cfg!(target_os = "macos") && Path::new(SANDBOX_EXEC).exists()
+}
+
+/// Perfil do `sandbox-exec` para a pasta `root`: tudo pode ser lido; a escrita vai só para `root`
+/// (e para `/dev/null`); rede é negada.
+pub fn profile_for(root: &Path) -> String {
+    // Dentro de uma string do perfil, `\` e `"` precisam de escape.
+    let quoted = root.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+    format!(
+        "(version 1)\n(allow default)\n(deny network*)\n(deny file-write*)\n(allow file-write* (subpath \"{quoted}\"))\n(allow file-write-data (literal \"/dev/null\"))\n"
+    )
+}
+
+/// Monta o comando `program args…` que roda confinado em `root`, quando o confinamento existe.
+/// Sem ele, devolve o comando direto.
+pub fn confined(program: &OsStr, args: Vec<OsString>, root: &Path) -> Command {
+    if confinement_available() {
+        let mut wrapped = Command::new(SANDBOX_EXEC);
+        wrapped.arg("-p").arg(profile_for(root)).arg(program).args(args);
+        wrapped
+    } else {
+        let mut direct = Command::new(program);
+        direct.args(args);
+        direct
+    }
+}
 
 /// O que um processo produziu, depois de terminado ou encerrado pelo prazo.
 pub struct Output {

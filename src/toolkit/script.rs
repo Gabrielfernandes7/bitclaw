@@ -10,6 +10,7 @@ use super::process;
 use crate::core::sandbox::resolve;
 use crate::core::tool::{Approver, Outcome, Preview, PreviewLine, Tool, ToolContext, ToolSpec, str_arg, wrap};
 use serde_json::{json, Value};
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::Path;
 use std::time::Duration;
@@ -95,7 +96,7 @@ fn run_python(root: &Path, args: &Value, approver: &dyn Approver, limit: Duratio
     }
     let mut lines = vec![PreviewLine::Context("$ python3 -I -c <código abaixo>".into()), PreviewLine::Context(String::new())];
     lines.extend(code.lines().map(|l| PreviewLine::Context(visible(l))));
-    lines.push(PreviewLine::Note("o código roda com as suas permissões, sem isolamento: confira antes de aceitar.".into()));
+    lines.push(PreviewLine::Note(isolation_note("o código")));
     if !approver.approve_run(&Preview::new("executar código Python", lines)) {
         return Ok(Outcome::Refused("usuário recusou a execução; nada foi executado".into()));
     }
@@ -109,10 +110,20 @@ fn execute_python(_root: &Path, _code: &str, _limit: Duration) -> Result<Outcome
 
 #[cfg(unix)]
 fn execute_python(root: &Path, code: &str, limit: Duration) -> Result<Outcome, Error> {
-    let mut command = Command::new("python3");
     // -I: modo isolado, sem variáveis PYTHON* nem o diretório atual no caminho de importação.
-    command.args(["-I", "-c", code]);
+    let args = vec!["-I".into(), "-c".into(), code.into()];
+    let command = process::confined(OsStr::new("python3"), args, root);
     run_process(command, root, limit, |e| format!("não consegui executar python3: {e}"))
+}
+
+// O que a prévia diz sobre o que o código pode fazer. Com o confinamento, a rede e a escrita fora do projeto
+// ficam bloqueadas; sem ele, o código tem as permissões do usuário.
+fn isolation_note(what: &str) -> String {
+    if process::confinement_available() {
+        format!("{what} roda sem rede e só grava dentro do projeto (sandbox do macOS). Confira antes de aceitar.")
+    } else {
+        format!("{what} roda com as suas permissões, sem isolamento neste sistema: confira antes de aceitar.")
+    }
 }
 
 // Troca caracteres de controle por `\xNN`: um script não pode esconder texto na prévia com `\r`
@@ -137,7 +148,7 @@ fn run_preview(rel: &str, extra: &[String], content: &str) -> Preview {
     lines.push(PreviewLine::Context(format!("$ {command}")));
     lines.push(PreviewLine::Context(String::new()));
     lines.extend(content.lines().map(|l| PreviewLine::Context(visible(l))));
-    lines.push(PreviewLine::Note("o script roda com as suas permissões, sem isolamento: confira o conteúdo antes de aceitar.".into()));
+    lines.push(PreviewLine::Note(isolation_note("o script")));
     Preview::new(format!("executar {rel}"), lines)
 }
 
@@ -220,22 +231,19 @@ fn execute(_root: &Path, _rel: &str, _path: &Path, _interpreter: Option<&str>, _
 fn execute(root: &Path, rel: &str, path: &Path, interpreter: Option<&str>, extra: &[String], limit: Duration) -> Result<Outcome, Error> {
     use std::os::unix::fs::PermissionsExt;
 
-    let mut command = match interpreter {
-        // Pelo interpretador: o arquivo é lido, não executado, então não precisa de chmod.
-        Some(program) => {
-            let mut c = Command::new(program);
-            c.arg(path);
-            c
-        }
+    // Programa e argumentos: pelo interpretador, o arquivo é lido, não executado (sem chmod); sem ele, o
+    // próprio arquivo é o programa, com `chmod u+x` só para o dono.
+    let (program, mut args): (OsString, Vec<OsString>) = match interpreter {
+        Some(program) => (program.into(), vec![path.into()]),
         None => {
-            // `chmod u+x`: só o dono ganha permissão de execução.
             let mut permissions = fs::metadata(path).map_err(|e| Error::Tool(e.to_string()))?.permissions();
             permissions.set_mode(permissions.mode() | 0o100);
             fs::set_permissions(path, permissions).map_err(|e| Error::Tool(format!("não consegui aplicar chmod em {rel}: {e}")))?;
-            Command::new(path)
+            (path.into(), Vec::new())
         }
     };
-    command.args(extra);
+    args.extend(extra.iter().map(OsString::from));
+    let command = process::confined(&program, args, root);
     run_process(command, root, limit, |e| match e.raw_os_error() {
         // ENOEXEC: sem shebang, o sistema não sabe qual interpretador usar.
         Some(8) => format!("{rel} não pôde ser executado: a primeira linha precisa ser um shebang, como {}", shebang_for(rel)),
@@ -498,6 +506,42 @@ mod tests {
         assert_eq!(out, Outcome::Done(format!("código de saída: 0\n{}\n4", root.display())));
         let preview = approver.0.borrow().clone().expect("o usuário viu uma prévia");
         assert!(preview.lines.contains(&PreviewLine::Context("print(2 + 2)".into())));
+    }
+
+    #[test]
+    fn the_profile_escapes_quotes_and_backslashes_in_the_project_path() {
+        let profile = process::profile_for(Path::new("/tmp/a \"b\"\\c"));
+        assert!(profile.contains("(subpath \"/tmp/a \\\"b\\\"\\\\c\")"), "{profile}");
+        assert!(profile.contains("(deny network*)") && profile.contains("(deny file-write*)"));
+    }
+
+    // Só roda onde há `sandbox-exec` (macOS): o confinamento é o que estes testes provam.
+    #[test]
+    fn confined_python_writes_inside_the_project_and_nowhere_else() {
+        if !process::confinement_available() {
+            return;
+        }
+        let root = project("py-fence");
+        let outside = root.parent().unwrap().join(format!("bitclaw-fora-{}.txt", std::process::id()));
+        let _ = fs::remove_file(&outside);
+        let escape = json!({"code": format!("open({:?}, 'w').write('x')", outside.display().to_string())});
+        assert!(matches!(wrap(run_python(&root, &escape, &yes(), RUN_TIMEOUT)), Outcome::Error(_)), "escrita fora do projeto deve falhar");
+        assert!(!outside.exists(), "nada foi gravado fora do projeto");
+        let inside = wrap(run_python(&root, &json!({"code": "open('dentro.txt', 'w').write('ok')"}), &yes(), RUN_TIMEOUT));
+        assert!(matches!(inside, Outcome::Done(_)), "{inside:?}");
+        assert!(root.join("dentro.txt").exists());
+    }
+
+    #[test]
+    fn confined_python_has_no_network() {
+        if !process::confinement_available() {
+            return;
+        }
+        let root = project("py-net");
+        let code = "import socket\ns = socket.socket()\ns.settimeout(3)\ns.connect(('1.1.1.1', 53))";
+        let out = wrap(run_python(&root, &json!({"code": code}), &yes(), RUN_TIMEOUT));
+        let Outcome::Error(text) = out else { panic!("a rede deveria estar bloqueada: {out:?}") };
+        assert!(text.contains("Operation not permitted") || text.contains("PermissionError"), "{text}");
     }
 
     #[test]
