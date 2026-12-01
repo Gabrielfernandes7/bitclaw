@@ -68,6 +68,16 @@ Subcomandos `brickbot openrouter [status|logout]`, `brickbot update`, `brickbot 
 
 - **Licença: PolyForm Noncommercial 1.0.0** (`LICENSE`). Uso comercial só com licença à parte do autor. Não adicione dependência ou copie código com licença incompatível, e não troque a licença sem o autor pedir.
 
+## Convenções
+
+- **Commits** em inglês, no imperativo, sem o trailer `Co-Authored-By`. Vários commits pequenos, cada um com os testes verdes.
+- **Stage por arquivo.** Nunca `git add -A`, `git add .` nem uma pasta inteira: a árvore costuma ter arquivos pessoais não rastreados (`ENGINEER.md`, `ideas/`, `scripts/arte.py`). Confira com `git diff --cached --stat` antes de commitar.
+- **Antes de commitar**, o que o CI roda: `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` e `cargo test --locked --no-default-features --lib`.
+- **Sem comentários decorativos** de separação de seção (`// ---- x ----`).
+- **Avaliação com modelo real** (`scripts/eval.sh`): rode com `BIN=` apontando para uma cópia do binário (recompilar `target/` no meio mistura versões), não edite o script com uma rodada em andamento (o bash lê o arquivo aos poucos), e use 6 repetições ou mais para decidir: tarefas como `contar_rs` variam entre 1/3 e 3/3 de uma rodada para outra. Os números ficam em `docs/AVALIACAO.md`.
+- **Ferramentas que executam código ou usam a internet pedem aprovação sempre**, e `--yes` não a concede (`run_script`, `run_python`, `fetch`, `run_command` de alteração).
+- **O projeto se chama BrickBot** (binário e crate `brickbot`, pasta `.brickbot/`). Não há compatibilidade com o nome antigo.
+
 ## Stack
 
 - Rust, edição 2024
