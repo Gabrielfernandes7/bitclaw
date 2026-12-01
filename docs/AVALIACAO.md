@@ -142,3 +142,14 @@ A primeira rodada caiu em duas tarefas, `contar_rs` e `achar_nome_teste`. Nas fa
 | contar_rs | 4/6 | 5/6 |
 
 Resultado inconclusivo para o que o reparo ataca. Nas cinco execuções boas o modelo usou `ext`; a única falha foi outra (buscou `"status"` e respondeu 1 arquivo), e o padrão `"."`, que causou as falhas das rodadas anteriores, não apareceu. O reparo está coberto por testes, mas a medição com o modelo real não distingue 5/6 de 4/6.
+
+**Conjunto `teste` com `search`, `fetch` e o reparo do `find_files` no agente**, 3 repetições:
+
+| | Só `fetch` | Com `search` e o reparo |
+|---|---|---|
+| passou | 24/27 | 27/27 |
+| tokens de entrada por execução (média) | 8968 | 8825 |
+
+As tarefas de uma única chamada custam cerca de 480 tokens a mais de entrada (a descrição de mais uma ferramenta). A diferença de 24/27 para 27/27 vem de `contar_rs` e `achar_nome_teste`, as duas tarefas que oscilam de uma rodada para outra, então não atribuo a melhora a nenhuma das mudanças.
+
+**Cadeia de pesquisa, uma execução, não é uma medição**: com um servidor SearXNG simulado (resultados apontando para páginas reais da Wikipédia), o modelo `nemotron-3-nano:4b-mlx` chamou `search`, escolheu uma página, chamou `fetch` e devolveu um resumo coerente. Cada passo pediu confirmação. A busca com um provedor real (SearXNG de verdade ou Brave com chave) ainda não foi testada: o formato do Brave foi conferido na documentação oficial, mas nenhuma chamada real foi feita.
