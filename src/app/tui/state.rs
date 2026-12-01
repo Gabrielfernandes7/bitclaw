@@ -50,6 +50,37 @@ pub(super) struct AppState {
 }
 
 impl AppState {
+    // Estado inicial da interface, logo depois de abrir. `mood` é o número do mascote da abertura.
+    pub(super) fn new(settings: Settings, mood: brand::Mood) -> Self {
+        AppState {
+            editor: new_editor(),
+            work: None,
+            usage: None,
+            settings,
+            menu_index: 0,
+            transcript: Transcript::default(),
+            chat_area: Rect::default(),
+            dragging: false,
+            flash: None,
+            greeting: false,
+            history: History::default(),
+            picker: None,
+            model_picker: None,
+            effort_panel: None,
+            palette: None,
+            // Ao abrir, o mascote faz um dos números, sorteado a cada abertura.
+            play: Some((Instant::now(), mood)),
+            mention_off: false,
+            status_panel: None,
+            stats: SessionStats::new(),
+            group: None,
+            next: Next::Quit,
+            skill_pending: None,
+            notify: std::env::var("BITCLAW_NOTIFY").is_ok_and(|v| !v.is_empty() && v != "0"),
+            focused: None,
+        }
+    }
+
     // Troca a menção pela sugestão escolhida e deixa o cursor depois dela.
     pub(super) fn accept_mention(&mut self, m: &Mention, chosen: usize) {
         let ratatui_textarea::DataCursor(row, col) = self.editor.cursor();
@@ -321,7 +352,7 @@ impl AppState {
             }
             Err(msg) => {
                 let mut lines: Vec<Line<'static>> = vec![Line::from(Span::styled("  a compilação falhou; continuo na versão atual:", fg(RED)))];
-                lines.extend(msg.lines().map(|l| note(l)));
+                lines.extend(msg.lines().map(note));
                 lines.push(Line::default());
                 self.print(lines)?;
                 Ok(false)
@@ -387,5 +418,41 @@ impl AppState {
         };
         locked(&self.settings.options).temperature = target;
         self.print(vec![note(&format!("temperatura {target} · {}", temperature_effect(target))), Line::default()])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::tui::tests::settings;
+
+    // Estado de teste: sem terminal, sem threads. Tudo o que estes testes exercitam é o modelo.
+    fn state() -> AppState {
+        AppState::new(settings(false), brand::opening_mood())
+    }
+
+    #[test]
+    fn a_slash_lists_the_commands_that_start_with_it() {
+        let mut st = state();
+        st.editor.insert_str("/mod");
+        let menu = st.menu_matches();
+        assert!(!menu.is_empty(), "um comando começa com /mod");
+        assert!(menu.iter().all(|c| c.starts_with("/mod")), "só os que começam com /mod");
+    }
+
+    #[test]
+    fn plain_text_opens_no_menu() {
+        let mut st = state();
+        st.editor.insert_str("liste os arquivos");
+        assert!(st.menu_matches().is_empty());
+    }
+
+    #[test]
+    fn no_menu_while_a_turn_is_running() {
+        // Com o agente trabalhando, `/` no editor é só texto: o menu não aparece.
+        let mut st = state();
+        st.editor.insert_str("/model");
+        st.work = Some(Work::new("pensando"));
+        assert!(st.menu_matches().is_empty());
     }
 }

@@ -147,33 +147,7 @@ where
         skill_job: None,
         graphics,
         mascot_proto: initial_proto,
-        state: AppState {
-            editor: new_editor(),
-            work: None,
-            usage: None,
-            settings,
-            menu_index: 0,
-            transcript: Transcript::default(),
-            chat_area: Rect::default(),
-            dragging: false,
-            flash: None,
-            greeting: false,
-            history: History::default(),
-            picker: None,
-            model_picker: None,
-            effort_panel: None,
-            palette: None,
-            // Ao abrir, o mascote faz um dos números, sorteado a cada abertura.
-            play: Some((Instant::now(), initial_mood)),
-            mention_off: false,
-            status_panel: None,
-            stats: SessionStats::new(),
-            group: None,
-            next: Next::Quit,
-            skill_pending: None,
-            notify: std::env::var("BITCLAW_NOTIFY").is_ok_and(|v| !v.is_empty() && v != "0"),
-            focused: None,
-        },
+        state: AppState::new(settings, initial_mood),
     };
     let result = app.event_loop();
 
@@ -520,7 +494,7 @@ mod tests {
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
 
-    fn settings(auto_yes: bool) -> Settings {
+    pub(super) fn settings(auto_yes: bool) -> Settings {
         Settings {
             title: "BitClaw".into(),
             info: vec![],
