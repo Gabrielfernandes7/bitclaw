@@ -155,7 +155,12 @@ fn mutating_tools_are_marked() {
 #[test]
 fn plan_mode_keeps_only_read_only_tools() {
     let names = crate::toolkit::default_registry().read_only().names();
-    assert_eq!(names, vec!["list_dir", "read_file", "grep_files", "find_files", "run_command"], "só leitura, na ordem do catálogo");
+    // `fetch` só altera o que está fora do projeto e pede confirmação a cada busca: entra no modo Plan.
+    let mut expected = vec!["list_dir", "read_file", "grep_files", "find_files", "run_command"];
+    if cfg!(feature = "http") {
+        expected.push("fetch");
+    }
+    assert_eq!(names, expected, "só leitura, na ordem do catálogo");
     assert!(!names.contains(&"run_script"), "script pode alterar qualquer coisa: fica fora do modo Plan");
 }
 

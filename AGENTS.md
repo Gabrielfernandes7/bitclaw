@@ -91,6 +91,7 @@ Subcomandos `bitclaw openrouter [status|logout]`, `bitclaw update`, `bitclaw uni
 - `src/toolkit/`: ferramentas prontas, opcionais.
   - `src/toolkit/fs/`: `list_dir`, `read_file`, `grep_files`, `find_files`, `edit_file`, `create_file`, `create_dir` e `delete_file`. `backup.rs` guarda o conteúdo anterior em `.bitclaw/backup`; `journal.rs` é o diário do `/undo`. Recuperadores: `index.rs` (`SymbolIndex`), `bm25.rs` (`Bm25Index`), `mentions.rs` (`FileMentions`).
   - `src/toolkit/script.rs`: `run_script`, com aprovação, prazo, saída limitada e ambiente reduzido. `run_process` é a execução comum.
+  - `src/toolkit/fetch.rs`: `fetch`, busca de páginas na internet (feature `http`): aprovação sempre, sem endereços locais ou privados, texto sem scripts, limites de tempo e tamanho.
   - `src/toolkit/command.rs`: `run_command`, programas conhecidos sem shell. `classify` põe cada chamada em Leitura, Alteração ou Recusada.
   - `src/toolkit/claims.rs`: confere se o texto final diz que criou, alterou ou removeu algo que as ações não confirmam.
 - `src/adapters/`: provedores de modelo. `ollama/` traduz o núcleo para `/api/chat`; `openrouter/` traduz para `/chat/completions`; `lines.rs` lê respostas em streaming.

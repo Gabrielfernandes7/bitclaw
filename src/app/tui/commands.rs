@@ -10,7 +10,7 @@ pub(super) struct Cmd {
     pub(super) usage: &'static str,
 }
 
-pub(super) const COMMANDS: [Cmd; 20] = [
+pub(super) const COMMANDS: [Cmd; 21] = [
     Cmd { name: "/help", aliases: &[], desc: "mostra os comandos e as teclas", usage: "" },
     Cmd { name: "/model", aliases: &[], desc: "troca o modelo: load <nome>, show [nome] ou busca entre os instalados", usage: "<load|show> [nome]" },
     Cmd { name: "/effort", aliases: &[], desc: "esforço de raciocínio: só os níveis que o modelo aceita", usage: "<off|low|medium|high>" },
@@ -22,6 +22,7 @@ pub(super) const COMMANDS: [Cmd; 20] = [
     Cmd { name: "/clear", aliases: &[], desc: "apaga o histórico e a memória da sessão e mantém o prompt do sistema", usage: "" },
     Cmd { name: "/memory", aliases: &["/memoria"], desc: "memória da sessão: o que as ferramentas leram, alteraram ou falharam, turno a turno", usage: "" },
     Cmd { name: "/think", aliases: &[], desc: "liga ou desliga o raciocínio do modelo (gasta mais contexto)", usage: "" },
+    Cmd { name: "/fetch", aliases: &[], desc: "busca feita na internet: lê uma página e resume (pede confirmação)", usage: "<url>" },
     Cmd { name: "/skills", aliases: &[], desc: "abre as skills para ligar e desligar", usage: "" },
     Cmd { name: "/skill", aliases: &[], desc: "baixa uma skill de um repositório git: install <dono/repo> [--path pasta], depois yes ou no", usage: "<install|yes|no> [dono/repo]" },
     Cmd { name: "/openrouter", aliases: &[], desc: "configura o OpenRouter (chave, modelo, agente) como em `bitclaw openrouter` e reabre com ele", usage: "" },
@@ -54,7 +55,7 @@ fn visible_with(has_source: bool) -> impl Iterator<Item = &'static Cmd> {
 }
 
 // Comandos que aceitam um argumento depois do nome (`/model <id>`, `/effort <nível>`).
-pub(super) const ARG_COMMANDS: &[&str] = &["/model", "/effort", "/context", "/temp", "/skill", "/plan", "/notify"];
+pub(super) const ARG_COMMANDS: &[&str] = &["/model", "/effort", "/context", "/temp", "/skill", "/plan", "/notify", "/fetch"];
 
 // O que um comando de ajuste (`/context`, `/temp`) pede: mostrar o valor, voltar ao padrão ou trocar.
 #[derive(Debug, PartialEq)]

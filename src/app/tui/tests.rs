@@ -117,15 +117,16 @@ use ratatui::backend::TestBackend;
         assert!(lines[9].starts_with("  /plan") && lines[10].starts_with("  /soul"), "{lines:?}");
         assert!(lines[11].starts_with("  /clear") && lines[12].starts_with("  /memory"), "{lines:?}");
         assert!(lines[13].starts_with("  /think"), "{lines:?}");
-        assert!(lines[14].starts_with("  /skills"), "{lines:?}");
-        assert!(lines[15].starts_with("  /skill ") && lines[15].contains("baixa uma skill"), "{lines:?}");
-        assert!(lines[16].starts_with("  /openrouter"), "{lines:?}");
-        assert!(lines[17].starts_with("  /status"), "{lines:?}");
-        assert!(lines[18].starts_with("  /notify"), "{lines:?}");
-        assert!(lines[19].starts_with("  /undo"), "{lines:?}");
-        assert!(lines[20].starts_with("  /restart-dev"), "{lines:?}");
-        assert!(lines[21].starts_with("  /welcome-dev"), "{lines:?}");
-        assert!(lines[22].starts_with("  /exit"), "{lines:?}");
+        assert!(lines[14].starts_with("  /fetch") && lines[14].contains("busca feita na internet"), "{lines:?}");
+        assert!(lines[15].starts_with("  /skills"), "{lines:?}");
+        assert!(lines[16].starts_with("  /skill ") && lines[16].contains("baixa uma skill"), "{lines:?}");
+        assert!(lines[17].starts_with("  /openrouter"), "{lines:?}");
+        assert!(lines[18].starts_with("  /status"), "{lines:?}");
+        assert!(lines[19].starts_with("  /notify"), "{lines:?}");
+        assert!(lines[20].starts_with("  /undo"), "{lines:?}");
+        assert!(lines[21].starts_with("  /restart-dev"), "{lines:?}");
+        assert!(lines[22].starts_with("  /welcome-dev"), "{lines:?}");
+        assert!(lines[23].starts_with("  /exit"), "{lines:?}");
         assert!(lines.last().unwrap().contains("tab completa · enter executa"));
     }
 

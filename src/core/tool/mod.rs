@@ -137,9 +137,9 @@ pub trait Tool {
     fn run(&self, ctx: &ToolContext, args: &Value) -> Outcome;
 }
 
-// Uma falha de ferramenta vira `Outcome::Error` com a mensagem; serve a `String` e a `Error`.
-pub(crate) fn wrap<E: std::fmt::Display>(result: Result<Outcome, E>) -> Outcome {
-    result.unwrap_or_else(|e| Outcome::Error(crate::core::error::Error::Tool(e.to_string())))
+// Uma falha de ferramenta vira `Outcome::Error`, com a categoria que ela já tinha (argumento, sandbox, ferramenta…).
+pub(crate) fn wrap(result: Result<Outcome, Error>) -> Outcome {
+    result.unwrap_or_else(Outcome::Error)
 }
 
 pub(crate) fn str_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, Error> {

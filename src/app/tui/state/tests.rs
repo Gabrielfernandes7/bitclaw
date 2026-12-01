@@ -180,3 +180,24 @@ fn the_outbox_holds_cancel_and_commands_for_the_runtime() {
     assert_eq!(st.outbox.cancel, Some(false));
     assert!(matches!(st.outbox.commands.as_slice(), [Command::Clear]));
 }
+
+#[test]
+fn fetch_with_a_url_asks_the_model_to_use_the_tool_and_starts_a_turn() {
+    let mut st = state();
+    st.submit("/fetch https://exemplo.com/a").unwrap();
+    let sent = st.outbox.commands.iter().find_map(|c| match c {
+        Command::Submit(text) => Some(text.clone()),
+        _ => None,
+    });
+    let sent = sent.expect("a tarefa foi enviada ao worker");
+    assert!(sent.contains("fetch") && sent.contains("https://exemplo.com/a"), "{sent}");
+    assert!(st.work.is_some(), "o turno começou");
+}
+
+#[test]
+fn fetch_without_a_url_prints_the_usage_and_sends_nothing() {
+    let mut st = state();
+    st.submit("/fetch").unwrap();
+    assert!(st.outbox.commands.is_empty());
+    assert!(st.work.is_none());
+}

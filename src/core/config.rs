@@ -185,7 +185,8 @@ name = "m"
         let cfg = AgentConfig::from_toml(BUNDLED).expect("agents/bitclaw.toml deve ser válido");
         assert_eq!(cfg.name, "BitClaw");
         assert_eq!(cfg.model.name, "nemotron-3-nano:4b-mlx");
-        assert_eq!(cfg.tools.len(), 11);
+        assert_eq!(cfg.tools.len(), 12);
+        assert!(cfg.tools.iter().any(|t| t == "fetch"), "o agente padrão lê páginas da internet, com confirmação");
         assert!(cfg.tools.iter().any(|t| t == "run_script"), "o agente padrão executa scripts, com confirmação");
         assert!(cfg.tools.iter().any(|t| t == "run_python"), "o agente padrão roda trechos de Python, com confirmação");
         assert!(cfg.tools.iter().any(|t| t == "run_command"), "o agente padrão roda programas conhecidos");

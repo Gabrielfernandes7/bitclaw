@@ -501,19 +501,31 @@ impl AppState {
                     Line::default(),
                 ])?;
             }
-            task => {
-                let width = self.width()?;
-                let mut lines = markdown::plain(task, width, Span::styled("❯ ", bold(YELLOW)), Style::default(), &palette());
-                lines.push(Line::default());
-                self.print(lines)?;
-                self.set_cancel(false);
-                self.stats.turns += 1;
-                let text = super::mention::expand(&self.settings.root, task);
-                self.send(Command::Submit(text));
-                self.work =
-                    Some(Work::new("pensando"));
+            _ if command.is_some_and(|c| c.name == "/fetch") => {
+                if arg.is_empty() {
+                    self.print(vec![note("uso: /fetch <url>  (a busca pede a sua confirmação)"), Line::default()])?;
+                } else {
+                    // O pedido vai ao modelo como uma tarefa; a conversa mostra o que a pessoa digitou.
+                    let ask = format!("Use a ferramenta fetch na URL {arg} e responda com um resumo do que a página diz.");
+                    self.start_task(text, &ask)?;
+                }
             }
+            task => self.start_task(task, task)?,
         }
         Ok(false)
+    }
+
+    // Começa um turno: `shown` é o que aparece na conversa, `sent` é o que o modelo recebe.
+    fn start_task(&mut self, shown: &str, sent: &str) -> io::Result<()> {
+        let width = self.width()?;
+        let mut lines = markdown::plain(shown, width, Span::styled("❯ ", bold(YELLOW)), Style::default(), &palette());
+        lines.push(Line::default());
+        self.print(lines)?;
+        self.set_cancel(false);
+        self.stats.turns += 1;
+        let text = super::mention::expand(&self.settings.root, sent);
+        self.send(Command::Submit(text));
+        self.work = Some(Work::new("pensando"));
+        Ok(())
     }
 }
