@@ -445,3 +445,42 @@ fn edit_and_delete_name_the_file_but_never_redirect() {
     let ctx = ToolContext::new(&r, &AutoApprover);
     assert!(registry.repair(&ctx, "edit_file", &json!({"path": "calc.py"})).is_none(), "alteração não é consertada");
 }
+
+fn repair_for(root: &Path, tool: &str, args: Value) -> Option<(Value, String)> {
+    crate::toolkit::default_registry().repair(&ToolContext::new(root, &AutoApprover), tool, &args)
+}
+
+#[test]
+fn find_files_repairs_a_pattern_that_is_really_an_extension() {
+    let r = root("find-repair");
+    for pattern in ["*.rs", ".rs", " *.RS "] {
+        let (fixed, note) = repair_for(&r, "find_files", json!({"pattern": pattern})).unwrap_or_else(|| panic!("{pattern}"));
+        assert_eq!(fixed["ext"], "rs", "{pattern}");
+        assert!(fixed.get("pattern").is_none(), "o padrão sai: {fixed}");
+        assert!(note.contains("ext"), "{note}");
+    }
+    let (fixed, _) = repair_for(&r, "find_files", json!({"pattern": "*.rs", "path": "src"})).unwrap();
+    assert_eq!(fixed["path"], "src", "o resto da chamada fica");
+}
+
+#[test]
+fn find_files_does_not_repair_what_is_a_name_or_already_has_an_extension() {
+    let r = root("find-no-repair");
+    assert!(repair_for(&r, "find_files", json!({"pattern": "theme"})).is_none());
+    assert!(repair_for(&r, "find_files", json!({"pattern": "widgets/status"})).is_none());
+    assert!(repair_for(&r, "find_files", json!({"pattern": "*.rs", "ext": "md"})).is_none(), "ext explícito vale mais");
+    assert!(repair_for(&r, "find_files", json!({"pattern": "."})).is_none(), "ambíguo: não adivinha");
+}
+
+#[test]
+fn find_files_with_only_wildcards_teaches_the_ext_parameter() {
+    let r = root("find-wildcard");
+    fs::write(r.join("a.rs"), "x").unwrap();
+    for pattern in [".", "*", "**", "./", "*.*"] {
+        let Outcome::Error(e) = run(&r, "find_files", json!({"pattern": pattern})) else { panic!("{pattern}") };
+        assert!(matches!(e, crate::core::error::Error::Argument(_)), "{pattern}: {e:?}");
+        assert!(e.to_string().contains("ext") && e.to_string().contains("\"rs\""), "{e}");
+    }
+    let Outcome::Done(ok) = run(&r, "find_files", json!({"ext": "rs"})) else { panic!() };
+    assert!(ok.contains("a.rs"), "{ok}");
+}

@@ -42,9 +42,35 @@ impl Tool for FindFiles {
         crate::core::tool::Annotations { read_only: true, destructive: false, idempotent: true }
     }
 
+    // `pattern` que só pode significar uma extensão ("*.rs", ".rs"): o modelo quis `ext`. Conserta antes de
+    // rodar e avisa. Padrão ambíguo (só curingas) não é consertado: `find` responde ensinando o parâmetro.
+    fn repair(&self, _ctx: &ToolContext, args: &Value) -> Option<(Value, String)> {
+        if args.get("ext").and_then(Value::as_str).is_some_and(|e| !e.trim().is_empty()) {
+            return None;
+        }
+        let pattern = args.get("pattern")?.as_str()?;
+        let ext = extension_in(pattern)?;
+        let mut fixed = args.clone();
+        fixed.as_object_mut()?.remove("pattern");
+        fixed["ext"] = Value::String(ext.clone());
+        Some((fixed, format!("[\"{}\" é uma extensão; usei ext \"{ext}\". Para um tipo de arquivo, o parâmetro certo é ext.]", pattern.trim())))
+    }
+
     fn run(&self, ctx: &ToolContext, args: &Value) -> Outcome {
         wrap(find(ctx.root, args).map(Outcome::Done))
     }
+}
+
+// A extensão que um padrão como "*.rs" ou ".rs" pede, em minúsculas. Qualquer outro padrão é um nome.
+fn extension_in(pattern: &str) -> Option<String> {
+    let p = pattern.trim();
+    let rest = p.strip_prefix('*').unwrap_or(p).strip_prefix('.')?;
+    (!rest.is_empty() && rest.len() <= 8 && rest.chars().all(|c| c.is_ascii_alphanumeric())).then(|| rest.to_lowercase())
+}
+
+// Padrão só de curingas ("." "*" "**" "./" "*.*"): casa com tudo e não filtra nada.
+fn is_wildcard(pattern: &str) -> bool {
+    !pattern.is_empty() && pattern.chars().all(|c| matches!(c, '.' | '*' | '/'))
 }
 
 fn find(root: &Path, args: &Value) -> Result<String, Error> {
@@ -52,6 +78,12 @@ fn find(root: &Path, args: &Value) -> Result<String, Error> {
     let ext = args.get("ext").and_then(Value::as_str).map(|e| e.trim().trim_start_matches('.').to_lowercase()).filter(|e| !e.is_empty());
     if pattern.is_none() && ext.is_none() {
         return Err(Error::Tool("informe 'pattern' (parte do nome) ou 'ext' (extensão, ex.: rs)".into()));
+    }
+    if ext.is_none() && pattern.is_some_and(is_wildcard) {
+        return Err(Error::Argument(format!(
+            "o pattern \"{}\" casa com tudo e não filtra nada. Para listar ou contar arquivos de um tipo, use ext (ex.: {{\"ext\": \"rs\"}}); para achar pelo nome, passe parte do nome.",
+            pattern.unwrap_or_default()
+        )));
     }
     let start = resolve(root, args.get("path").and_then(Value::as_str).unwrap_or("."))?;
     let walked = walk(root, &start, true);
