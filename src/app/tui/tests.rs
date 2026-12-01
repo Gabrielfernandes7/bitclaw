@@ -597,7 +597,7 @@ use ratatui::backend::TestBackend;
         s.details = "9.0B · nvfp4".into();
         let text = banner_text(&s);
         assert!(text.contains("Projeto (p) /p"), "{text}");
-        assert!(text.contains("m:1b thinking off · Ollama · 9.0B · nvfp4 · janela 16384 tok"), "{text}");
+        assert!(text.contains("m:1b thinking off · Ollama · 9.0B · nvfp4 · janela 32768 tok"), "{text}");
 
         *locked(&s.effort) = Effort::High;
         assert!(banner_text(&s).contains("m:1b with high effort · Ollama"), "o esforço novo aparece sem reabrir");

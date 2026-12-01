@@ -6,7 +6,7 @@ use crate::core::agent::{MAX_CONSECUTIVE_FAILURES, MAX_STEPS};
 use serde::Deserialize;
 
 // Janela de contexto padrão, em tokens, quando a configuração não diz.
-pub const DEFAULT_CONTEXT_WINDOW: u32 = 16384;
+pub const DEFAULT_CONTEXT_WINDOW: u32 = 32768;
 
 // Campo escrito errado é erro, não um padrão silencioso (`validate` confere o que o serde deixa passar).
 #[derive(Debug, Clone, Deserialize, PartialEq)]

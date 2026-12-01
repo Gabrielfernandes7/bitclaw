@@ -8,7 +8,7 @@ pub use crate::core::options::{Options, SharedOptions};
 pub const DEFAULT_URL: &str = "http://localhost:11434";
 
 // Janela de contexto e temperatura padrão. Sem `num_ctx` explícito, o Ollama usa uma janela pequena.
-pub const NUM_CTX: u32 = 16384; // 16384 ou 8192
+pub const NUM_CTX: u32 = crate::core::config::DEFAULT_CONTEXT_WINDOW;
 pub const TEMPERATURE: f32 = 0.6;
 
 // A seção `[ollama]` do TOML do agente.

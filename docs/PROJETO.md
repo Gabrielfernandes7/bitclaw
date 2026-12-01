@@ -76,10 +76,10 @@ Depois da fase 6, a ordem é avaliar skills com os casos reais, depois memória 
 
 1. Fechar a fase 5: rodar `scripts/eval.sh` com o conjunto de teste e registrar a tabela.
 2. Escolher o tamanho do mascote no Terminal.app e remover o seletor temporário `BITCLAW_MASCOTE`.
-3. Medir a memória com `num_ctx` de 16384 e 32768 (o padrão do agente é 32768 e ainda não foi medido).
+3. ~~Medir a memória com `num_ctx` de 16384 e 32768~~ Feito: com `nemotron-3-nano:4b-mlx`, a memória reportada pelo `ollama ps` foi de 3,4 GB nas duas janelas com um prompt de 9.522 tokens. A janela padrão passou a ser 32768 em todo o código.
 4. Avaliar skills com os casos reais dos agentes.
 
 ## 9. Questões em aberto
 
 - Qual projeto de exemplo fixo servirá de base para as tarefas da fase 5?
-- Janela padrão do agente: 32768 (como está em `agents/bitclaw.toml`) ou 16384 (padrão do código)?
+- ~~Janela padrão do agente: 32768 ou 16384?~~ Resolvida: 32768, em `DEFAULT_CONTEXT_WINDOW`, que também é o padrão do adaptador do Ollama e das opções. A medição está no item 3 dos próximos passos.

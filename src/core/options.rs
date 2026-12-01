@@ -15,6 +15,6 @@ pub type SharedOptions = Arc<Mutex<Options>>;
 
 impl Default for Options {
     fn default() -> Self {
-        Self { num_ctx: 16384, temperature: 0.6 }
+        Self { num_ctx: crate::core::config::DEFAULT_CONTEXT_WINDOW, temperature: 0.6 }
     }
 }
