@@ -185,7 +185,8 @@ name = "m"
         let cfg = AgentConfig::from_toml(BUNDLED).expect("agents/brickbot.toml deve ser válido");
         assert_eq!(cfg.name, "BrickBot");
         assert_eq!(cfg.model.name, "nemotron-3-nano:4b-mlx");
-        assert_eq!(cfg.tools.len(), 12);
+        assert_eq!(cfg.tools.len(), 13);
+        assert!(cfg.tools.iter().any(|t| t == "search"), "o agente padrão pesquisa na internet, com confirmação");
         assert!(cfg.tools.iter().any(|t| t == "fetch"), "o agente padrão lê páginas da internet, com confirmação");
         assert!(cfg.tools.iter().any(|t| t == "run_script"), "o agente padrão executa scripts, com confirmação");
         assert!(cfg.tools.iter().any(|t| t == "run_python"), "o agente padrão roda trechos de Python, com confirmação");

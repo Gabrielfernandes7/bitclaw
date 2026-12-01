@@ -169,6 +169,7 @@ name = "brickbot"
 version = "0.2.1"
 dependencies = [
  "crossterm",
+ "encoding_rs",
  "image",
  "ratatui",
  "ratatui-image",

@@ -9,6 +9,8 @@ pub mod command;
 #[cfg(feature = "http")]
 pub mod fetch;
 pub mod fs;
+#[cfg(feature = "http")]
+pub mod search;
 pub mod process;
 pub mod script;
 pub mod verify;
@@ -20,7 +22,7 @@ use crate::core::tool::{Registry, Tool};
 // Nomes das ferramentas embutidas, na ordem padrão. `fetch` só existe com a feature `http`.
 #[cfg(feature = "http")]
 pub const BUILTIN_TOOLS: &[&str] =
-    &["list_dir", "read_file", "grep_files", "find_files", "edit_file", "create_file", "create_dir", "delete_file", "run_script", "run_python", "run_command", "fetch"];
+    &["list_dir", "read_file", "grep_files", "find_files", "edit_file", "create_file", "create_dir", "delete_file", "run_script", "run_python", "run_command", "fetch", "search"];
 #[cfg(not(feature = "http"))]
 pub const BUILTIN_TOOLS: &[&str] =
     &["list_dir", "read_file", "grep_files", "find_files", "edit_file", "create_file", "create_dir", "delete_file", "run_script", "run_python", "run_command"];
@@ -41,6 +43,8 @@ pub fn builtin_catalog(name: &str) -> Option<Box<dyn Tool>> {
         "run_command" => Some(Box::new(command::RunCommand)),
         #[cfg(feature = "http")]
         "fetch" => Some(Box::new(fetch::Fetch)),
+        #[cfg(feature = "http")]
+        "search" => Some(Box::new(search::Search)),
         _ => None,
     }
 }
@@ -127,8 +131,8 @@ mod tests {
     #[test]
     fn the_bundled_config_names_only_known_tools() {
         let cfg = AgentConfig::from_toml(include_str!("../../agents/brickbot.toml")).unwrap();
-        // Sem a feature `http`, a ferramenta `fetch` do agente embutido não existe nesta compilação.
-        let tools: Vec<&String> = cfg.tools.iter().filter(|t| cfg!(feature = "http") || t.as_str() != "fetch").collect();
+        // Sem a feature `http`, `fetch` e `search` do agente embutido não existem nesta compilação.
+        let tools: Vec<&String> = cfg.tools.iter().filter(|t| cfg!(feature = "http") || !matches!(t.as_str(), "fetch" | "search")).collect();
         assert_eq!(registry_from_names(&tools).unwrap().names().len(), BUILTIN_TOOLS.len());
     }
 

@@ -92,7 +92,29 @@ fn parse_url(raw: &str) -> Result<Url, Error> {
     if !url.username().is_empty() || url.password().is_some() {
         return Err(Error::Argument("a URL não pode ter usuário e senha".into()));
     }
+    if is_search_page(&url) {
+        return Err(Error::Argument(
+            "páginas de resultado de buscadores (Google, Bing, DuckDuckGo…) chegam sem resultados a um programa. Para pesquisar na internet, use a ferramenta search com uma consulta curta; depois use fetch num endereço que ela devolver.".into(),
+        ));
+    }
     Ok(url)
+}
+
+/// Página de resultados de um buscador: sem JavaScript ela vem só com a moldura (menus e filtros), ou com um
+/// desafio anti-robô. O caminho certo é a ferramenta `search`.
+fn is_search_page(url: &Url) -> bool {
+    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+    let path = url.path();
+    let on = |domain: &str| host == domain || host.ends_with(&format!(".{domain}"));
+    let searching = path.starts_with("/search");
+    ((host.starts_with("www.google.") || host.starts_with("google.")) && searching)
+        || (on("bing.com") && searching)
+        || on("duckduckgo.com")
+        || (on("search.yahoo.com") && searching)
+        || (on("search.brave.com") && searching)
+        || (host.starts_with("yandex.") && searching)
+        || (on("ecosia.org") && searching)
+        || (on("baidu.com") && path.starts_with("/s"))
 }
 
 struct Page {
@@ -163,7 +185,7 @@ fn fetch_page(start: Url, policy: Policy) -> Result<Page, Error> {
             .take(MAX_BODY_BYTES)
             .read_to_end(&mut body)
             .map_err(|e| Error::Tool(format!("a leitura de {current} falhou: {e}")))?;
-        let raw = String::from_utf8_lossy(&body).to_string();
+        let raw = decode(&body, &content_type);
         let is_html = content_type.contains("html") || (content_type.is_empty() && looks_like_html(&raw));
         let (title, text) = if is_html { (html_title(&raw), html_to_text(&raw)) } else { (None, normalize(&raw)) };
         let total = text.chars().count();
@@ -188,6 +210,24 @@ fn short_error(e: &reqwest::Error) -> String {
         // O texto padrão do erro já traz a URL; sem ela o aviso fica curto.
         e.to_string().split(" for url").next().unwrap_or_default().to_string()
     }
+}
+
+/// Texto do corpo, na codificação que a página declara: o `charset` do cabeçalho ou, sem ele, o `<meta charset>`
+/// do começo do HTML. Sem nenhum dos dois, UTF-8. Páginas em ISO-8859-1 (como a do Google) não viram `�`.
+fn decode(body: &[u8], content_type: &str) -> String {
+    let label = charset_in(content_type).or_else(|| {
+        let head: String = body.iter().take(2048).map(|b| char::from(*b)).collect::<String>().to_ascii_lowercase();
+        charset_in(&head)
+    });
+    let encoding = label.and_then(|l| encoding_rs::Encoding::for_label(l.as_bytes())).unwrap_or(encoding_rs::UTF_8);
+    encoding.decode(body).0.into_owned()
+}
+
+// O valor depois de `charset=`, sem aspas nem o que vem depois (`;`, espaço, `>` ou `/`).
+fn charset_in(text: &str) -> Option<String> {
+    let at = text.find("charset=")? + "charset=".len();
+    let value: String = text[at..].trim_start_matches(['"', '\'']).chars().take_while(|c| !matches!(c, '"' | '\'' | ';' | ' ' | '>' | '/')).collect();
+    (!value.is_empty()).then_some(value)
 }
 
 fn is_text(content_type: &str) -> bool {
@@ -267,7 +307,7 @@ fn html_title(html: &str) -> Option<String> {
 }
 
 /// Texto legível de um HTML: sem scripts, estilos e comentários; quebras nos blocos; itens de lista com `-`.
-fn html_to_text(html: &str) -> String {
+pub(super) fn html_to_text(html: &str) -> String {
     let lower = html.to_ascii_lowercase();
     let mut out = String::new();
     let mut i = 0;
@@ -388,6 +428,10 @@ mod tests {
 
     // Servidor local: responde a cada conexão com o próximo item de `responses` e para.
     fn serve(responses: Vec<String>) -> u16 {
+        serve_raw(responses.into_iter().map(String::into_bytes).collect())
+    }
+
+    fn serve_raw(responses: Vec<Vec<u8>>) -> u16 {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
@@ -395,7 +439,7 @@ mod tests {
                 let Ok((mut stream, _)) = listener.accept() else { return };
                 let mut buf = [0u8; 2048];
                 let _ = stream.read(&mut buf);
-                let _ = stream.write_all(response.as_bytes());
+                let _ = stream.write_all(&response);
             }
         });
         port
@@ -424,6 +468,25 @@ mod tests {
     }
 
     #[test]
+    fn search_engine_result_pages_are_refused_with_a_pointer_to_search() {
+        for url in [
+            "https://www.google.com/search?q=swot",
+            "https://www.google.com.br/search?q=swot",
+            "https://www.bing.com/search?q=swot",
+            "https://duckduckgo.com/?q=swot",
+            "https://html.duckduckgo.com/html/?q=swot",
+            "https://search.yahoo.com/search?p=swot",
+            "https://search.brave.com/search?q=swot",
+        ] {
+            let Err(Error::Argument(msg)) = parse_url(url) else { panic!("{url} deveria ser recusada") };
+            assert!(msg.contains("search"), "{msg}");
+        }
+        for url in ["https://www.google.com/", "https://blog.google/products/", "https://www.bing.com/about", "https://docs.rs/serde"] {
+            assert!(parse_url(url).is_ok(), "{url} é uma página comum");
+        }
+    }
+
+    #[test]
     fn a_private_host_is_refused_without_opening_a_connection() {
         let err = fetch_page(parse_url("http://127.0.0.1:9/").unwrap(), Policy::default()).err().unwrap();
         assert!(matches!(err, Error::Sandbox(_)), "{err:?}");
@@ -439,6 +502,27 @@ mod tests {
         assert!(text.contains("Título") && text.contains("Um parágrafo\ncom quebra."), "{text}");
         assert!(text.contains("- um") && text.contains("- dois <3"), "{text}");
         assert_eq!(html_title(html).as_deref(), Some("Olá & mundo"));
+    }
+
+    #[test]
+    fn the_declared_charset_decides_how_the_body_is_read() {
+        let (latin1, _, _) = encoding_rs::WINDOWS_1252.encode("computação híbrida");
+        assert_eq!(decode(&latin1, "text/html; charset=iso-8859-1"), "computação híbrida");
+        assert_eq!(decode("já é utf-8".as_bytes(), "text/html; charset=utf-8"), "já é utf-8");
+        assert_eq!(decode("sem cabeçalho".as_bytes(), "text/html"), "sem cabeçalho", "sem charset, UTF-8");
+        let page = [b"<html><head><meta charset=\"windows-1252\"></head>".as_slice(), &latin1].concat();
+        assert!(decode(&page, "text/html").ends_with("computação híbrida"), "o meta vale quando o cabeçalho não diz");
+        assert_eq!(decode(&latin1, "text/html; charset=desconhecido"), String::from_utf8_lossy(&latin1), "rótulo desconhecido cai em UTF-8");
+    }
+
+    #[test]
+    fn a_latin1_page_arrives_without_replacement_characters() {
+        let (body, _, _) = encoding_rs::WINDOWS_1252.encode("<p>laboratório farmacêutico</p>");
+        let mut response = format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=ISO-8859-1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).into_bytes();
+        response.extend_from_slice(&body);
+        let port = serve_raw(vec![response]);
+        let page = fetch_page(parse_url(&format!("http://127.0.0.1:{port}/")).unwrap(), Policy { allow_loopback: true }).unwrap();
+        assert_eq!(page.text, "laboratório farmacêutico");
     }
 
     #[test]
