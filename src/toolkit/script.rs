@@ -5,6 +5,7 @@
 //! não é concedido por `--yes`. O script roda com as permissões do usuário, sem isolamento. O que
 //! esta ferramenta garante é que o usuário só aprova o que vê e que o processo não fica pendurado.
 
+use super::process;
 use crate::core::sandbox::resolve;
 use crate::core::tool::{Approver, Outcome, Preview, PreviewLine, Tool, ToolContext, ToolSpec, str_arg, wrap};
 use serde_json::{json, Value};
@@ -13,13 +14,7 @@ use std::path::Path;
 use std::time::Duration;
 
 #[cfg(unix)]
-use std::io::Read;
-#[cfg(unix)]
-use std::process::{Command, Stdio};
-#[cfg(unix)]
-use std::sync::{Arc, Mutex};
-#[cfg(unix)]
-use std::time::Instant;
+use std::process::Command;
 
 // Tempo máximo de um script. Passou disso, o processo e o grupo dele são encerrados.
 pub const RUN_TIMEOUT: Duration = Duration::from_secs(60);
@@ -249,7 +244,7 @@ fn execute(root: &Path, rel: &str, path: &Path, interpreter: Option<&str>, extra
 }
 
 // Roda um processo já montado (programa e argumentos) como o `run_script` roda um script: na pasta do
-// projeto, com ambiente reduzido, sem stdin, em grupo de processos próprio, com prazo e saída limitada.
+// projeto, com ambiente reduzido, sem stdin, em grupo próprio, com prazo e saída limitada (ver process.rs).
 // `spawn_error` diz, em português, por que o processo não subiu.
 #[cfg(unix)]
 pub(super) fn run_process(
@@ -258,99 +253,20 @@ pub(super) fn run_process(
     limit: Duration,
     spawn_error: impl FnOnce(&std::io::Error) -> String,
 ) -> Result<Outcome, String> {
-    use std::os::unix::process::CommandExt;
-
-    command
-        .current_dir(root)
-        .env_clear()
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        // Grupo próprio: no prazo, o processo e o que ele iniciou saem juntos.
-        .process_group(0);
+    command.current_dir(root).env_clear();
     for key in KEPT_ENV {
         if let Some(value) = std::env::var_os(key) {
             command.env(key, value);
         }
     }
-    let mut child = command.spawn().map_err(|e| spawn_error(&e))?;
-
-    let stdout = capture(child.stdout.take());
-    let stderr = capture(child.stderr.take());
-    let started = Instant::now();
-    let mut timed_out = false;
-    let status = loop {
-        match child.try_wait().map_err(|e| e.to_string())? {
-            Some(status) => break status,
-            None if started.elapsed() >= limit => {
-                timed_out = true;
-                kill_group(&mut child);
-                break child.wait().map_err(|e| e.to_string())?;
-            }
-            None => std::thread::sleep(Duration::from_millis(20)),
-        }
-    };
-    // Os leitores terminam quando os fluxos fecham. Um processo em segundo plano pode mantê-los
-    // abertos, então a espera tem prazo e o que já foi lido é aproveitado.
-    let grace = Instant::now();
-    while !(stdout.finished() && stderr.finished()) && grace.elapsed() < Duration::from_millis(500) {
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    let output = join_output(&stdout.bytes(), &stderr.bytes());
-
-    Ok(match (status.code(), timed_out) {
+    let out = process::run(command, limit, MAX_CAPTURE_BYTES, spawn_error)?;
+    let output = join_output(&out.stdout, &out.stderr);
+    Ok(match (out.status.code(), out.timed_out) {
         (_, true) => Outcome::Error(format!("tempo esgotado ({} s): o processo foi interrompido\n{output}", limit.as_secs())),
         (Some(0), _) => Outcome::Done(format!("código de saída: 0\n{output}")),
         (Some(code), _) => Outcome::Error(format!("saiu com código {code}\n{output}")),
         (None, _) => Outcome::Error(format!("encerrado por um sinal\n{output}")),
     })
-}
-
-// Leitura de um fluxo numa thread: guarda até `MAX_CAPTURE_BYTES` e descarta o resto, para que
-// um script muito falante não trave por falta de quem leia.
-#[cfg(unix)]
-struct Capture {
-    buffer: Arc<Mutex<Vec<u8>>>,
-    handle: std::thread::JoinHandle<()>,
-}
-
-#[cfg(unix)]
-impl Capture {
-    fn finished(&self) -> bool {
-        self.handle.is_finished()
-    }
-
-    fn bytes(&self) -> Vec<u8> {
-        self.buffer.lock().unwrap_or_else(|e| e.into_inner()).clone()
-    }
-}
-
-#[cfg(unix)]
-fn capture<R: Read + Send + 'static>(pipe: Option<R>) -> Capture {
-    let buffer = Arc::new(Mutex::new(Vec::new()));
-    let sink = Arc::clone(&buffer);
-    let handle = std::thread::spawn(move || {
-        let Some(mut pipe) = pipe else { return };
-        let mut chunk = [0u8; 4096];
-        loop {
-            match pipe.read(&mut chunk) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    let mut buf = sink.lock().unwrap_or_else(|e| e.into_inner());
-                    let room = MAX_CAPTURE_BYTES.saturating_sub(buf.len());
-                    buf.extend_from_slice(&chunk[..n.min(room)]);
-                }
-            }
-        }
-    });
-    Capture { buffer, handle }
-}
-
-// Encerra o grupo de processos do script. `kill -KILL -- -PID` atinge o grupo inteiro.
-#[cfg(unix)]
-fn kill_group(child: &mut std::process::Child) {
-    let _ = Command::new("kill").args(["-KILL", "--", &format!("-{}", child.id())]).status();
-    let _ = child.kill();
 }
 
 // Junta stdout e stderr num texto só, cortado em `MAX_OUTPUT_BYTES`.
@@ -385,6 +301,7 @@ mod tests {
     use super::*;
     use crate::core::tool::AutoApprover;
     use std::cell::RefCell;
+    use std::time::Instant;
 
     // Aprova a execução e guarda a prévia que viu.
     struct Yes(RefCell<Option<Preview>>);

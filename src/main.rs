@@ -112,7 +112,12 @@ fn parse_args() -> Result<Args, String> {
 }
 
 fn main() {
-    if let Err(e) = run() {
+    // Encerra os filhos ainda vivos ao sair, por panic ou por sinal (ver toolkit/children.rs).
+    // `exit` não roda destrutores, então a guarda é solta antes dele.
+    let children = toolkit::children::Guard::install();
+    let result = run();
+    drop(children);
+    if let Err(e) = result {
         eprintln!("erro: {e}");
         std::process::exit(1);
     }

@@ -2,15 +2,18 @@
 //! ao modelo curto e cortado: um erro do compilador é o sinal mais barato e confiável que um modelo
 //! pequeno pode receber para se corrigir.
 
+use super::process;
 use crate::core::agent::{Action, Verifier};
 use crate::core::tool::Outcome;
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_secs(90);
 const MAX_LINES: usize = 12;
 const MAX_CHARS: usize = 1500;
+// Saída que o `process::run` guarda de cada fluxo: o erro útil cabe bem nisso.
+const MAX_CAPTURE: usize = 64 * 1024;
 
 #[derive(Default)]
 pub struct ProjectCheck;
@@ -24,30 +27,15 @@ fn changed(actions: &[Action]) -> Vec<String> {
         .collect()
 }
 
-// Roda o comando com prazo. `Err` = não rodou ou estourou; `Ok((sucesso, saída))` caso contrário.
+// Roda o comando com prazo, na pasta do projeto. `Err` = não rodou ou estourou; `Ok((sucesso, saída))` caso contrário.
 fn run(mut cmd: Command, dir: &Path) -> Result<(bool, String), String> {
-    let mut child = cmd
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    let start = Instant::now();
-    loop {
-        match child.try_wait().map_err(|e| e.to_string())? {
-            Some(status) => {
-                let out = child.wait_with_output().map_err(|e| e.to_string())?;
-                let text = format!("{}{}", String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));
-                return Ok((status.success(), text));
-            }
-            None if start.elapsed() > TIMEOUT => {
-                let _ = child.kill();
-                return Err("tempo esgotado".into());
-            }
-            None => std::thread::sleep(Duration::from_millis(100)),
-        }
+    cmd.current_dir(dir);
+    let out = process::run(cmd, TIMEOUT, MAX_CAPTURE, |e| e.to_string())?;
+    if out.timed_out {
+        return Err("tempo esgotado".into());
     }
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));
+    Ok((out.status.success(), text))
 }
 
 // Só o que importa do erro: linhas de erro e a localização, no máximo `MAX_LINES`.

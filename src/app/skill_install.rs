@@ -6,14 +6,14 @@
 //! seguir, então nada é copiado sem a prévia e a aprovação, e o commit de origem fica no `skills.lock`.
 
 use bitclaw::sandbox::resolve;
+use bitclaw::toolkit::process;
 use bitclaw::skills::{self, Skill};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::fs;
-use std::io::Read;
 use std::path::{Component, Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 
 // Onde as skills baixadas ficam, dentro do projeto, e o registro de onde cada uma veio.
 pub const INSTALL_DIR: &str = ".bitclaw/skills";
@@ -23,6 +23,8 @@ const LOCK_FILE: &str = ".bitclaw/skills.lock";
 const MAX_FILES: usize = 200;
 const MAX_TOTAL_BYTES: u64 = 2 * 1024 * 1024;
 const CLONE_TIMEOUT: Duration = Duration::from_secs(60);
+// Saída do git que o `process::run` guarda: só a última linha de erro importa.
+const CLONE_CAPTURE: usize = 64 * 1024;
 // Quantas linhas do corpo da skill a prévia mostra, e quantos arquivos ela lista.
 const PREVIEW_BODY_LINES: usize = 40;
 const PREVIEW_FILES: usize = 12;
@@ -188,27 +190,15 @@ pub(crate) fn clone(url: &str, git_ref: Option<&str>, dest: &Path) -> Result<(),
         cmd.args(["--branch", r]);
     }
     cmd.arg("--").arg(url).arg(dest);
-    cmd.env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| format!("não consegui rodar o git ({e}). O git está instalado?"))?;
-    let started = Instant::now();
-    let status = loop {
-        match child.try_wait().map_err(|e| e.to_string())? {
-            Some(status) => break status,
-            None if started.elapsed() > CLONE_TIMEOUT => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(format!("o download passou de {} s; cancelei", CLONE_TIMEOUT.as_secs()));
-            }
-            None => std::thread::sleep(Duration::from_millis(50)),
-        }
-    };
-    if status.success() {
+    cmd.env("GIT_TERMINAL_PROMPT", "0");
+    let out = process::run(cmd, CLONE_TIMEOUT, CLONE_CAPTURE, |e| format!("não consegui rodar o git ({e}). O git está instalado?"))?;
+    if out.timed_out {
+        return Err(format!("o download passou de {} s; cancelei", CLONE_TIMEOUT.as_secs()));
+    }
+    if out.status.success() {
         return Ok(());
     }
-    let mut err = String::new();
-    if let Some(mut pipe) = child.stderr.take() {
-        let _ = pipe.read_to_string(&mut err);
-    }
+    let err = String::from_utf8_lossy(&out.stderr);
     let last = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("o git falhou sem mensagem");
     Err(format!("não consegui baixar {url}: {}", last.trim()))
 }

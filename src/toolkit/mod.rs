@@ -3,9 +3,11 @@
 //! `builtin_catalog` resolve nomes (os do TOML) em ferramentas. Um fork soma as suas ao registro
 //! com `Registry::with_tool`, sem tocar no core.
 
+pub mod children;
 pub mod claims;
 pub mod command;
 pub mod fs;
+pub mod process;
 pub mod script;
 pub mod verify;
 

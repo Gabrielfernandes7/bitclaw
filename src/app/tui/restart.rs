@@ -87,6 +87,8 @@ pub(super) fn exec_self(env: &[(&str, &str)], args: Vec<OsString>) -> String {
     for (key, value) in env {
         cmd.env(key, value);
     }
+    // `exec` troca o processo sem rodar destrutores: os filhos vivos são encerrados antes.
+    bitclaw::toolkit::children::kill_all();
     let err = cmd.exec();
     format!("não consegui reabrir o BitClaw: {err}")
 }
