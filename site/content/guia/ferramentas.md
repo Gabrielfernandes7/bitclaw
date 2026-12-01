@@ -19,6 +19,8 @@ O agente age no projeto por **ferramentas**. Cada uma é uma implementação da 
 | `delete_file` | Remove um arquivo. | Sim (nunca em lote) |
 | `run_script` | Executa um script que já existe no projeto. | **Sempre**, até com `--yes` |
 | `run_command` | Roda um programa conhecido, sem shell. | Depende da chamada |
+| `search` | Pesquisa na internet por um provedor com API e devolve título, endereço e trecho. | **Sempre**, até com `--yes` |
+| `fetch` | Lê uma página da internet e devolve o texto. | **Sempre**, até com `--yes` |
 
 ## Leitura e busca
 
@@ -54,6 +56,14 @@ Roda um programa conhecido **sem shell**: `program` é só o nome e `args` é a 
 | **Recusada** | `rm`, `sudo`, `curl`, `git push`… | Recusada; a mensagem manda criar um script e usar `run_script`. |
 
 Opções que escrevem arquivo ou rodam outro programa (`--output`, `--ext-diff`, `--config`…) e `git -c` são recusadas. Programas interativos não funcionam. O ambiente é reduzido, o prazo é de 60 s e a saída é limitada a 6 KB.
+
+### `search` e `fetch`
+
+Duas ferramentas para a internet, que só existem com a feature `http`. Cada chamada pede a sua confirmação, e nem `--yes` a concede.
+
+`search` usa um provedor com API, escolhido pelo ambiente: `BRICKBOT_SEARXNG_URL` (uma instância do SearXNG com a saída `json` ligada, que pode rodar na sua máquina e não precisa de chave) ou `BRAVE_SEARCH_API_KEY` (a API do Brave Search, com plano gratuito; `BRAVE_API_KEY` também vale). Sem nenhum dos dois, ela diz o que definir. Páginas de buscadores como Google, Bing e DuckDuckGo não servem a um programa: chegam sem resultados ou com um desafio anti-robô, e por isso o `fetch` as recusa e aponta para o `search`.
+
+`fetch` devolve o texto de uma página (HTML vira texto, sem scripts nem estilos), na codificação que a página declara. Só `http` e `https`, sem usuário e senha na URL, e recusa endereços locais, privados e de rede interna, também depois de um redirecionamento. No máximo 5 redirecionamentos, 15 s, 512 KB lidos e 6000 caracteres devolvidos. O que as duas devolvem vem marcado como dado não confiável: uma página pode tentar dar ordens ao modelo, e por isso qualquer ação que altere algo continua pedindo a sua confirmação.
 
 ## Anotações: o que cada ferramenta declara
 

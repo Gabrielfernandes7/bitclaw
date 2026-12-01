@@ -75,7 +75,7 @@ Subcomandos `brickbot openrouter [status|logout]`, `brickbot update`, `brickbot 
 - **Antes de commitar**, o que o CI roda: `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` e `cargo test --locked --no-default-features --lib`.
 - **Sem comentários decorativos** de separação de seção (`// ---- x ----`).
 - **Avaliação com modelo real** (`scripts/eval.sh`): rode com `BIN=` apontando para uma cópia do binário (recompilar `target/` no meio mistura versões), não edite o script com uma rodada em andamento (o bash lê o arquivo aos poucos), e use 6 repetições ou mais para decidir: tarefas como `contar_rs` variam entre 1/3 e 3/3 de uma rodada para outra. Os números ficam em `docs/AVALIACAO.md`.
-- **Ferramentas que executam código ou usam a internet pedem aprovação sempre**, e `--yes` não a concede (`run_script`, `run_python`, `fetch`, `run_command` de alteração).
+- **Ferramentas que executam código ou usam a internet pedem aprovação sempre**, e `--yes` não a concede (`run_script`, `run_python`, `fetch`, `search`, `run_command` de alteração).
 - **O projeto se chama BrickBot** (binário e crate `brickbot`, pasta `.brickbot/`). Não há compatibilidade com o nome antigo.
 
 ## Stack
@@ -101,6 +101,7 @@ Subcomandos `brickbot openrouter [status|logout]`, `brickbot update`, `brickbot 
 - `src/toolkit/`: ferramentas prontas, opcionais.
   - `src/toolkit/fs/`: `list_dir`, `read_file`, `grep_files`, `find_files`, `edit_file`, `create_file`, `create_dir` e `delete_file`. `backup.rs` guarda o conteúdo anterior em `.brickbot/backup`; `journal.rs` é o diário do `/undo`. Recuperadores: `index.rs` (`SymbolIndex`), `bm25.rs` (`Bm25Index`), `mentions.rs` (`FileMentions`).
   - `src/toolkit/script.rs`: `run_script`, com aprovação, prazo, saída limitada e ambiente reduzido. `run_process` é a execução comum.
+  - `src/toolkit/search.rs`: `search`, pesquisa na internet por um provedor com API (SearXNG ou Brave, escolhido pelo ambiente; feature `http`): aprovação sempre, resultados marcados como não confiáveis.
   - `src/toolkit/fetch.rs`: `fetch`, busca de páginas na internet (feature `http`): aprovação sempre, sem endereços locais ou privados, texto sem scripts, limites de tempo e tamanho.
   - `src/toolkit/command.rs`: `run_command`, programas conhecidos sem shell. `classify` põe cada chamada em Leitura, Alteração ou Recusada.
   - `src/toolkit/claims.rs`: confere se o texto final diz que criou, alterou ou removeu algo que as ações não confirmam.
