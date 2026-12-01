@@ -6,15 +6,29 @@ description = "Agente de código local para modelos pequenos, no terminal"
 repository = "https://github.com/Gabrielfernandes7/bitclaw"
 license-file = "LICENSE"
 
+# `default` é o BitClaw completo (o binário). Quem usa só o núcleo como biblioteca compila com
+# `default-features = false`: sem terminal, sem imagem e sem rede.
+[features]
+default = ["app"]
+# Adaptadores de provedor (Ollama, OpenRouter), que falam HTTP.
+http = ["dep:reqwest"]
+# Interface de terminal e o resto do binário. Puxa `http`, porque o app também usa os adaptadores.
+app = ["http", "dep:crossterm", "dep:ratatui", "dep:ratatui-textarea", "dep:ratatui-image", "dep:image", "dep:resvg"]
+
+[[bin]]
+name = "bitclaw"
+path = "src/main.rs"
+required-features = ["app"]
+
 [dependencies]
-crossterm = "0.29.0"
-ratatui = "0.30.2"
-ratatui-textarea = "0.9.4"
-reqwest = { version = "0.13.5", features = ["blocking", "json"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.10.9"
 toml = "1.2.2"
-image = { version = "0.25", default-features = false, features = ["png"] }
-ratatui-image = { version = "12.0.0-rc.3", default-features = false, features = ["crossterm"] }
-resvg = { version = "0.50.0", default-features = false }
+crossterm = { version = "0.29.0", optional = true }
+ratatui = { version = "0.30.2", optional = true }
+ratatui-textarea = { version = "0.9.4", optional = true }
+reqwest = { version = "0.13.5", features = ["blocking", "json"], optional = true }
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+ratatui-image = { version = "12.0.0-rc.3", default-features = false, features = ["crossterm"], optional = true }
+resvg = { version = "0.50.0", default-features = false, optional = true }

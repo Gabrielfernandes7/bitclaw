@@ -164,6 +164,8 @@ let relatorio = sessao.submit("liste os arquivos", &Silent)?;
 
 `modelo` é qualquer implementação de `bitclaw::agent::ChatModel`. O adaptador do Ollama está em `bitclaw::ollama`, mas o core não depende dele. Uma ferramenta nova implementa `bitclaw::tools::Tool` (`name`, `spec` e `run`) e entra no `Registry`; `spec` descreve a ferramenta sem formato de provedor, e cada adaptador a traduz para a sua API. As ferramentas de arquivo e `run_script` vêm do `bitclaw::toolkit` e são opcionais. Um agente completo, com ferramenta, aprovador e modelo próprios, está em `examples/legalclaw.rs` (`cargo run --example legalclaw`).
 
+Como biblioteca, o núcleo não precisa de terminal nem de rede. No `Cargo.toml` do seu projeto, use `bitclaw = { ..., default-features = false }` para ficar só com o núcleo e o toolkit (que trazem `serde`, `toml` e `sha2`). Acrescente a feature `http` se quiser os adaptadores de provedor (`bitclaw::ollama`, `bitclaw::openrouter`). A feature `app` é o terminal e o binário, e é o padrão.
+
 ## Uso no prompt
 
 Digite a tarefa em linguagem natural e pressione Enter. O BitClaw abre em tela cheia, como o Claude Code: a conversa ocupa a parte de cima e rola, e o editor, o rodapé e os painéis ficam fixos embaixo. O que estava no terminal antes (o `cargo run`, o shell) some ao abrir e volta intacto ao sair.
