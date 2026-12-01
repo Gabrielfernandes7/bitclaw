@@ -4,10 +4,10 @@ Cinco telas em SVG sugeridas pelo DeepSeek, guardadas para aplicar depois. Nada 
 
 ## Antes de aplicar
 
-- **O mascote destas telas é o do projeto.** Os SVGs 1, 3 e 5 desenham a grade de `assets/bitclaw-crab.svg` (10 × 6 pixels, 3 linhas de texto com meios-blocos, uma cor, olhos como buraco). A fonte única continua sendo o arquivo em `assets/`; se ele mudar, refazer o desenho aqui.
+- **O mascote destas telas é o do projeto.** Os SVGs 1, 3 e 5 desenham a grade de `assets/brickbot-crab.svg` (10 × 6 pixels, 3 linhas de texto com meios-blocos, uma cor, olhos como buraco). A fonte única continua sendo o arquivo em `assets/`; se ele mudar, refazer o desenho aqui.
 - **Técnicas de caractere já avaliadas.** Quadrantes, braille e sextantes foram comparados em `docs/identidade/ARTE-TERMINAL.md` (seção 1): ficam pequenos demais, pontilhados ou ausentes no Menlo. Meios-blocos `▀ ▄ █` continuam sendo a escolha.
 - **Cabeçalho responsivo.** Terminal com 80 colunas ou mais: mascote (10 colunas) ao lado dos metadados, com a altura exata de 3 linhas. Menos que isso: o mascote some inteiro, nunca cortado, e o cabeçalho vira uma linha só (tela 6).
-- **Várias coisas das telas não existem no BitClaw hoje.** Conferir antes de copiar. Pelo `AGENTS.md`, já existem o modo Plan (`--plan`, `/plan`), `/undo`, `/memory`, a paleta `ctrl+k`, a prévia de diff por palavra (`ctrl+n`/`ctrl+p` entre blocos) e `run_script`/`run_command`. Parecem novos, e nenhum está no `AGENTS.md`: lista de etapas com aprovação do plano (tela 1), diff lado a lado (tela 2), saída de comando em tempo real com `ctrl+b` para segundo plano (tela 3), `/compact`, `/sandbox`, `/thinking` e `BITCLAW.md` (tela 4), sub-agentes e workers (tela 5).
+- **Várias coisas das telas não existem no BrickBot hoje.** Conferir antes de copiar. Pelo `AGENTS.md`, já existem o modo Plan (`--plan`, `/plan`), `/undo`, `/memory`, a paleta `ctrl+k`, a prévia de diff por palavra (`ctrl+n`/`ctrl+p` entre blocos) e `run_script`/`run_command`. Parecem novos, e nenhum está no `AGENTS.md`: lista de etapas com aprovação do plano (tela 1), diff lado a lado (tela 2), saída de comando em tempo real com `ctrl+b` para segundo plano (tela 3), `/compact`, `/sandbox`, `/thinking` e `BRICKBOT.md` (tela 4), sub-agentes e workers (tela 5).
 - **Os números das telas são inventados**: contagem de tokens, tempos, `142 tok/s`, `v0.4.2`, "economiza ~65%" e a lista de modelos. Usar dados reais.
 - **Regras de arte de terminal** do projeto: `docs/identidade/ARTE-TERMINAL.md` (uma cor por desenho, só caracteres de largura 1).
 - **Identidade**: fundo `#181818` e amarelo `#FFCC00`.
@@ -33,22 +33,22 @@ Mapeamento sugerido para `ratatui`: `Layout` horizontal e vertical, `Block` com 
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" width="1280" height="800" font-family="&#39;SF Mono&#39;, Menlo, Monaco, monospace">
-  <title>BitClaw TUI — 01. Modo Planejamento (Plan &amp; Tasks)</title>
+  <title>BrickBot TUI — 01. Modo Planejamento (Plan &amp; Tasks)</title>
   <rect width="1280" height="800" rx="10" fill="#181818" />
   <rect x="0" y="0" width="1280" height="28" rx="10" fill="#262626" />
   <rect x="0" y="18" width="1280" height="10" fill="#262626" />
   <circle cx="18" cy="14" r="5.5" fill="#ff5f57" /><circle cx="36" cy="14" r="5.5" fill="#febc2e" /><circle cx="54" cy="14" r="5.5" fill="#28c840" />
-  <text x="640" y="18" fill="#8e8e8e" font-size="12" text-anchor="middle">bitclaw — ClawBit — Plan Mode</text>
+  <text x="640" y="18" fill="#8e8e8e" font-size="12" text-anchor="middle">brickbot — ClawBit — Plan Mode</text>
 
   <g transform="translate(18 42)" fill="#FFCC00">
     <rect x="0" y="0" width="10" height="9" /><rect x="10" y="0" width="10" height="9" /><rect x="30" y="0" width="10" height="9" /><rect x="60" y="0" width="10" height="9" /><rect x="80" y="0" width="10" height="9" /><rect x="90" y="0" width="10" height="9" /><rect x="0" y="9" width="10" height="9" /><rect x="10" y="9" width="10" height="9" /><rect x="20" y="9" width="10" height="9" /><rect x="30" y="9" width="10" height="9" /><rect x="40" y="9" width="10" height="9" /><rect x="50" y="9" width="10" height="9" /><rect x="60" y="9" width="10" height="9" /><rect x="70" y="9" width="10" height="9" /><rect x="80" y="9" width="10" height="9" /><rect x="90" y="9" width="10" height="9" /><rect x="0" y="18" width="10" height="9" /><rect x="10" y="18" width="10" height="9" /><rect x="30" y="18" width="10" height="9" /><rect x="40" y="18" width="10" height="9" /><rect x="50" y="18" width="10" height="9" /><rect x="60" y="18" width="10" height="9" /><rect x="80" y="18" width="10" height="9" /><rect x="90" y="18" width="10" height="9" /><rect x="0" y="27" width="10" height="9" /><rect x="10" y="27" width="10" height="9" /><rect x="20" y="27" width="10" height="9" /><rect x="30" y="27" width="10" height="9" /><rect x="40" y="27" width="10" height="9" /><rect x="50" y="27" width="10" height="9" /><rect x="60" y="27" width="10" height="9" /><rect x="70" y="27" width="10" height="9" /><rect x="80" y="27" width="10" height="9" /><rect x="90" y="27" width="10" height="9" /><rect x="20" y="36" width="10" height="9" /><rect x="30" y="36" width="10" height="9" /><rect x="40" y="36" width="10" height="9" /><rect x="50" y="36" width="10" height="9" /><rect x="60" y="36" width="10" height="9" /><rect x="70" y="36" width="10" height="9" /><rect x="10" y="45" width="10" height="9" /><rect x="30" y="45" width="10" height="9" /><rect x="60" y="45" width="10" height="9" /><rect x="80" y="45" width="10" height="9" />
   </g>
-  <text x="134" y="56" fill="#FFCC00" font-size="14" font-weight="700">BitClaw <tspan fill="#38bdf8" font-size="11.5">[PLAN MODE]</tspan></text>
+  <text x="134" y="56" fill="#FFCC00" font-size="14" font-weight="700">BrickBot <tspan fill="#38bdf8" font-size="11.5">[PLAN MODE]</tspan></text>
   <text x="134" y="74" fill="#e5e5e5" font-size="12.5">Projeto (ClawBit) <tspan fill="#7a7a7a">~/Documents/Pessoal/ClawBit</tspan></text>
   <text x="134" y="92" fill="#8e8e8e" font-size="12">nemotron-3-nano:4b-mlx · Ollama · sandbox: read-only</text>
   <line x1="18" y1="110" x2="1262" y2="110" stroke="#282828" />
 
-  <text x="18" y="138" fill="#FFCC00" font-size="13" font-weight="700">❯ <tspan fill="#e5e5e5" font-weight="400">Implemente suporte a histórico persistente em Markdown (.bitclaw/history.md) com busca fuzzy.</tspan></text>
+  <text x="18" y="138" fill="#FFCC00" font-size="13" font-weight="700">❯ <tspan fill="#e5e5e5" font-weight="400">Implemente suporte a histórico persistente em Markdown (.brickbot/history.md) com busca fuzzy.</tspan></text>
 
   <text x="18" y="170" fill="#4ade80" font-size="12.5">✓ <tspan fill="#a3a3a3">find_files</tspan> <tspan fill="#7a7a7a">src/**/*.rs (14 arquivos mapeados)</tspan></text>
   <text x="18" y="192" fill="#4ade80" font-size="12.5">✓ <tspan fill="#a3a3a3">read_file</tspan> <tspan fill="#7a7a7a">src/memory/mod.rs, src/app/state.rs</tspan></text>
@@ -94,12 +94,12 @@ Mapeamento sugerido para `ratatui`: `Layout` horizontal e vertical, `Block` com 
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" width="1280" height="800" font-family="&#39;SF Mono&#39;, Menlo, Monaco, monospace">
-  <title>BitClaw TUI — 02. Inspeção de Diff (edit_file)</title>
+  <title>BrickBot TUI — 02. Inspeção de Diff (edit_file)</title>
   <rect width="1280" height="800" rx="10" fill="#181818" />
   <rect x="0" y="0" width="1280" height="28" rx="10" fill="#262626" />
   <rect x="0" y="18" width="1280" height="10" fill="#262626" />
   <circle cx="18" cy="14" r="5.5" fill="#ff5f57" /><circle cx="36" cy="14" r="5.5" fill="#febc2e" /><circle cx="54" cy="14" r="5.5" fill="#28c840" />
-  <text x="640" y="18" fill="#8e8e8e" font-size="12" text-anchor="middle">bitclaw — Diff Review — src/app/tui/brand.rs</text>
+  <text x="640" y="18" fill="#8e8e8e" font-size="12" text-anchor="middle">brickbot — Diff Review — src/app/tui/brand.rs</text>
 
   <rect x="18" y="42" width="1244" height="36" rx="5" fill="#222018" stroke="#42391d" />
   <text x="32" y="64" fill="#FFCC00" font-size="13" font-weight="700">● REVISÃO DE DIFF <tspan fill="#e5e5e5" font-weight="400">src/app/tui/brand.rs</tspan> <tspan fill="#4ade80">+7</tspan> <tspan fill="#f87171">−5</tspan></text>
@@ -108,7 +108,7 @@ Mapeamento sugerido para `ratatui`: `Layout` horizontal e vertical, `Block` com 
   <rect x="18" y="88" width="618" height="26" fill="#241b1b" />
   <text x="30" y="105" fill="#f87171" font-size="11.5" font-weight="700">− ORIGINAL (src/app/tui/brand.rs)</text>
   <rect x="644" y="88" width="618" height="26" fill="#19261d" />
-  <text x="656" y="105" fill="#4ade80" font-size="11.5" font-weight="700">+ PROPOSTO (BitClaw)</text>
+  <text x="656" y="105" fill="#4ade80" font-size="11.5" font-weight="700">+ PROPOSTO (BrickBot)</text>
 
   <rect x="18" y="114" width="618" height="540" fill="#1c1c1c" stroke="#2c2c2c" />
   <text x="28" y="140" fill="#666666" font-size="12">42 │ <tspan fill="#a3a3a3">pub fn render_mascot(area: Rect) -&gt; Vec&lt;Line&lt;'static&gt;&gt; {</tspan></text>
@@ -165,17 +165,17 @@ Mapeamento sugerido para `ratatui`: `Layout` horizontal e vertical, `Block` com 
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" width="1280" height="800" font-family="&#39;SF Mono&#39;, Menlo, Monaco, monospace">
-  <title>BitClaw TUI — 03. Execução de Comando (run_script streaming)</title>
+  <title>BrickBot TUI — 03. Execução de Comando (run_script streaming)</title>
   <rect width="1280" height="800" rx="10" fill="#181818" />
   <rect x="0" y="0" width="1280" height="28" rx="10" fill="#262626" />
   <rect x="0" y="18" width="1280" height="10" fill="#262626" />
   <circle cx="18" cy="14" r="5.5" fill="#ff5f57" /><circle cx="36" cy="14" r="5.5" fill="#febc2e" /><circle cx="54" cy="14" r="5.5" fill="#28c840" />
-  <text x="640" y="18" fill="#8e8e8e" font-size="12" text-anchor="middle">bitclaw — ClawBit — Running cargo test</text>
+  <text x="640" y="18" fill="#8e8e8e" font-size="12" text-anchor="middle">brickbot — ClawBit — Running cargo test</text>
 
   <g transform="translate(18 42)" fill="#FFCC00">
     <rect x="0" y="0" width="10" height="9" /><rect x="10" y="0" width="10" height="9" /><rect x="30" y="0" width="10" height="9" /><rect x="60" y="0" width="10" height="9" /><rect x="80" y="0" width="10" height="9" /><rect x="90" y="0" width="10" height="9" /><rect x="0" y="9" width="10" height="9" /><rect x="10" y="9" width="10" height="9" /><rect x="20" y="9" width="10" height="9" /><rect x="30" y="9" width="10" height="9" /><rect x="40" y="9" width="10" height="9" /><rect x="50" y="9" width="10" height="9" /><rect x="60" y="9" width="10" height="9" /><rect x="70" y="9" width="10" height="9" /><rect x="80" y="9" width="10" height="9" /><rect x="90" y="9" width="10" height="9" /><rect x="0" y="18" width="10" height="9" /><rect x="10" y="18" width="10" height="9" /><rect x="30" y="18" width="10" height="9" /><rect x="40" y="18" width="10" height="9" /><rect x="50" y="18" width="10" height="9" /><rect x="60" y="18" width="10" height="9" /><rect x="80" y="18" width="10" height="9" /><rect x="90" y="18" width="10" height="9" /><rect x="0" y="27" width="10" height="9" /><rect x="10" y="27" width="10" height="9" /><rect x="20" y="27" width="10" height="9" /><rect x="30" y="27" width="10" height="9" /><rect x="40" y="27" width="10" height="9" /><rect x="50" y="27" width="10" height="9" /><rect x="60" y="27" width="10" height="9" /><rect x="70" y="27" width="10" height="9" /><rect x="80" y="27" width="10" height="9" /><rect x="90" y="27" width="10" height="9" /><rect x="20" y="36" width="10" height="9" /><rect x="30" y="36" width="10" height="9" /><rect x="40" y="36" width="10" height="9" /><rect x="50" y="36" width="10" height="9" /><rect x="60" y="36" width="10" height="9" /><rect x="70" y="36" width="10" height="9" /><rect x="10" y="45" width="10" height="9" /><rect x="30" y="45" width="10" height="9" /><rect x="60" y="45" width="10" height="9" /><rect x="80" y="45" width="10" height="9" />
   </g>
-  <text x="134" y="56" fill="#FFCC00" font-size="14" font-weight="700">BitClaw</text>
+  <text x="134" y="56" fill="#FFCC00" font-size="14" font-weight="700">BrickBot</text>
   <text x="134" y="74" fill="#e5e5e5" font-size="12.5">Projeto (ClawBit) <tspan fill="#7a7a7a">~/Documents/Pessoal/ClawBit</tspan></text>
   <text x="134" y="92" fill="#8e8e8e" font-size="12">qwen2.5-coder:3b · Ollama · 142 tok/s</text>
   <line x1="18" y1="110" x2="1262" y2="110" stroke="#282828" />
@@ -187,9 +187,9 @@ Mapeamento sugerido para `ratatui`: `Layout` horizontal e vertical, `Block` com 
   <text x="34" y="179" fill="#FFCC00" font-size="12.5" font-weight="700">⟳ run_script <tspan fill="#e5e5e5" font-weight="400">$ cargo test --lib tui::brand</tspan></text>
   <text x="1246" y="179" fill="#4ade80" font-size="11.5" text-anchor="end">executando · 1.8s · [Ctrl+B] background</text>
 
-  <text x="34" y="214" fill="#8e8e8e" font-size="12">   Compiling bitclaw v0.4.2 (/Users/gabrielfernandes/Documents/Pessoal/ClawBit)</text>
+  <text x="34" y="214" fill="#8e8e8e" font-size="12">   Compiling brickbot v0.4.2 (/Users/gabrielfernandes/Documents/Pessoal/ClawBit)</text>
   <text x="34" y="236" fill="#8e8e8e" font-size="12">    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.24s</text>
-  <text x="34" y="258" fill="#a3a3a3" font-size="12">     Running unittests src/lib.rs (target/debug/deps/bitclaw-9a81f2c)</text>
+  <text x="34" y="258" fill="#a3a3a3" font-size="12">     Running unittests src/lib.rs (target/debug/deps/brickbot-9a81f2c)</text>
   <text x="34" y="288" fill="#d4d4d4" font-size="12">running 4 tests</text>
   <text x="34" y="310" fill="#d4d4d4" font-size="12">test app::tui::brand::tests::mascot_half_blocks_dimensions ... <tspan fill="#4ade80" font-weight="700">ok</tspan></text>
   <text x="34" y="332" fill="#d4d4d4" font-size="12">test app::tui::brand::tests::hides_mascot_on_narrow_terminal ... <tspan fill="#4ade80" font-weight="700">ok</tspan></text>
@@ -220,14 +220,14 @@ Mapeamento sugerido para `ratatui`: `Layout` horizontal e vertical, `Block` com 
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" width="1280" height="800" font-family="&#39;SF Mono&#39;, Menlo, Monaco, monospace">
-  <title>BitClaw TUI — 04. Paleta de Comandos &amp; Modelos Locais (Ctrl+K)</title>
+  <title>BrickBot TUI — 04. Paleta de Comandos &amp; Modelos Locais (Ctrl+K)</title>
   <rect width="1280" height="800" rx="10" fill="#181818" />
   <rect x="0" y="0" width="1280" height="28" rx="10" fill="#262626" />
   <rect x="0" y="18" width="1280" height="10" fill="#262626" />
   <circle cx="18" cy="14" r="5.5" fill="#ff5f57" /><circle cx="36" cy="14" r="5.5" fill="#febc2e" /><circle cx="54" cy="14" r="5.5" fill="#28c840" />
-  <text x="640" y="18" fill="#8e8e8e" font-size="12" text-anchor="middle">bitclaw — ClawBit</text>
+  <text x="640" y="18" fill="#8e8e8e" font-size="12" text-anchor="middle">brickbot — ClawBit</text>
 
-  <text x="134" y="56" fill="#8a7218" font-size="14" font-weight="700">BitClaw</text>
+  <text x="134" y="56" fill="#8a7218" font-size="14" font-weight="700">BrickBot</text>
   <text x="134" y="74" fill="#666666" font-size="12.5">Projeto (ClawBit) ~/Documents/Pessoal/ClawBit</text>
   <line x1="18" y1="110" x2="1262" y2="110" stroke="#222222" />
 
@@ -258,8 +258,8 @@ Mapeamento sugerido para `ratatui`: `Layout` horizontal e vertical, `Block` com 
   <text x="292" y="426" fill="#e5e5e5" font-size="12.5"><tspan fill="#FFCC00">/sandbox</tspan>   Alternar permissão (read-only / workspace-write / full)</text>
   <text x="988" y="426" fill="#666666" font-size="11.5" text-anchor="end">workspace-write</text>
 
-  <text x="292" y="456" fill="#e5e5e5" font-size="12.5"><tspan fill="#FFCC00">/memory</tspan>    Editar BITCLAW.md e regras persistentes do projeto</text>
-  <text x="988" y="456" fill="#666666" font-size="11.5" text-anchor="end">.bitclaw/BITCLAW.md</text>
+  <text x="292" y="456" fill="#e5e5e5" font-size="12.5"><tspan fill="#FFCC00">/memory</tspan>    Editar BRICKBOT.md e regras persistentes do projeto</text>
+  <text x="988" y="456" fill="#666666" font-size="11.5" text-anchor="end">.brickbot/BRICKBOT.md</text>
 
   <text x="292" y="486" fill="#e5e5e5" font-size="12.5"><tspan fill="#FFCC00">/thinking</tspan>  Alternar raciocínio estendido (on / off)</text>
   <text x="988" y="486" fill="#666666" font-size="11.5" text-anchor="end">off</text>
@@ -281,17 +281,17 @@ Mapeamento sugerido para `ratatui`: `Layout` horizontal e vertical, `Block` com 
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" width="1280" height="800" font-family="&#39;SF Mono&#39;, Menlo, Monaco, monospace">
-  <title>BitClaw TUI — 05. Sub-Agentes &amp; Tarefas Paralelas</title>
+  <title>BrickBot TUI — 05. Sub-Agentes &amp; Tarefas Paralelas</title>
   <rect width="1280" height="800" rx="10" fill="#181818" />
   <rect x="0" y="0" width="1280" height="28" rx="10" fill="#262626" />
   <rect x="0" y="18" width="1280" height="10" fill="#262626" />
   <circle cx="18" cy="14" r="5.5" fill="#ff5f57" /><circle cx="36" cy="14" r="5.5" fill="#febc2e" /><circle cx="54" cy="14" r="5.5" fill="#28c840" />
-  <text x="640" y="18" fill="#8e8e8e" font-size="12" text-anchor="middle">bitclaw — ClawBit — Multi-Agent Workspace</text>
+  <text x="640" y="18" fill="#8e8e8e" font-size="12" text-anchor="middle">brickbot — ClawBit — Multi-Agent Workspace</text>
 
   <g transform="translate(18 42)" fill="#FFCC00">
     <rect x="0" y="0" width="10" height="9" /><rect x="10" y="0" width="10" height="9" /><rect x="30" y="0" width="10" height="9" /><rect x="60" y="0" width="10" height="9" /><rect x="80" y="0" width="10" height="9" /><rect x="90" y="0" width="10" height="9" /><rect x="0" y="9" width="10" height="9" /><rect x="10" y="9" width="10" height="9" /><rect x="20" y="9" width="10" height="9" /><rect x="30" y="9" width="10" height="9" /><rect x="40" y="9" width="10" height="9" /><rect x="50" y="9" width="10" height="9" /><rect x="60" y="9" width="10" height="9" /><rect x="70" y="9" width="10" height="9" /><rect x="80" y="9" width="10" height="9" /><rect x="90" y="9" width="10" height="9" /><rect x="0" y="18" width="10" height="9" /><rect x="10" y="18" width="10" height="9" /><rect x="30" y="18" width="10" height="9" /><rect x="40" y="18" width="10" height="9" /><rect x="50" y="18" width="10" height="9" /><rect x="60" y="18" width="10" height="9" /><rect x="80" y="18" width="10" height="9" /><rect x="90" y="18" width="10" height="9" /><rect x="0" y="27" width="10" height="9" /><rect x="10" y="27" width="10" height="9" /><rect x="20" y="27" width="10" height="9" /><rect x="30" y="27" width="10" height="9" /><rect x="40" y="27" width="10" height="9" /><rect x="50" y="27" width="10" height="9" /><rect x="60" y="27" width="10" height="9" /><rect x="70" y="27" width="10" height="9" /><rect x="80" y="27" width="10" height="9" /><rect x="90" y="27" width="10" height="9" /><rect x="20" y="36" width="10" height="9" /><rect x="30" y="36" width="10" height="9" /><rect x="40" y="36" width="10" height="9" /><rect x="50" y="36" width="10" height="9" /><rect x="60" y="36" width="10" height="9" /><rect x="70" y="36" width="10" height="9" /><rect x="10" y="45" width="10" height="9" /><rect x="30" y="45" width="10" height="9" /><rect x="60" y="45" width="10" height="9" /><rect x="80" y="45" width="10" height="9" />
   </g>
-  <text x="134" y="56" fill="#FFCC00" font-size="14" font-weight="700">BitClaw <tspan fill="#c084fc" font-size="11.5">[3 WORKERS ATIVOS]</tspan></text>
+  <text x="134" y="56" fill="#FFCC00" font-size="14" font-weight="700">BrickBot <tspan fill="#c084fc" font-size="11.5">[3 WORKERS ATIVOS]</tspan></text>
   <text x="134" y="74" fill="#e5e5e5" font-size="12.5">Projeto (ClawBit) <tspan fill="#7a7a7a">~/Documents/Pessoal/ClawBit</tspan></text>
   <text x="134" y="92" fill="#8e8e8e" font-size="12">orquestrador: nemotron-3-nano:4b-mlx · workers: qwen2.5-coder:3b</text>
   <line x1="18" y1="110" x2="1262" y2="110" stroke="#282828" />
@@ -352,14 +352,14 @@ Mapeamento sugerido para `ratatui`: `Layout` horizontal e vertical, `Block` com 
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400" font-family="&#39;SF Mono&#39;, Menlo, Monaco, monospace">
-  <title>BitClaw TUI — 06. Cabeçalho estreito (sem mascote)</title>
+  <title>BrickBot TUI — 06. Cabeçalho estreito (sem mascote)</title>
   <rect width="640" height="400" rx="10" fill="#181818" />
   <rect x="0" y="0" width="640" height="28" rx="10" fill="#262626" />
   <rect x="0" y="18" width="640" height="10" fill="#262626" />
   <circle cx="18" cy="14" r="5.5" fill="#ff5f57" /><circle cx="36" cy="14" r="5.5" fill="#febc2e" /><circle cx="54" cy="14" r="5.5" fill="#28c840" />
-  <text x="320" y="18" fill="#8e8e8e" font-size="12" text-anchor="middle">bitclaw — 64 colunas</text>
+  <text x="320" y="18" fill="#8e8e8e" font-size="12" text-anchor="middle">brickbot — 64 colunas</text>
 
-  <text x="18" y="56" fill="#FFCC00" font-size="14" font-weight="700">BitClaw</text>
+  <text x="18" y="56" fill="#FFCC00" font-size="14" font-weight="700">BrickBot</text>
   <text x="18" y="76" fill="#e5e5e5" font-size="12.5">ClawBit <tspan fill="#7a7a7a">~/Documents/Pessoal/ClawBit</tspan></text>
   <text x="18" y="96" fill="#8e8e8e" font-size="12">nemotron-3-nano:4b-mlx · Ollama · 4.0B</text>
   <line x1="18" y1="110" x2="622" y2="110" stroke="#282828" />

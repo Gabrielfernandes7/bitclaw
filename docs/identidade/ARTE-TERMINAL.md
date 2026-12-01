@@ -9,7 +9,7 @@ substitui ver no terminal de verdade.
 
 | Técnica | Pixels por célula | Resultado |
 |---|---|---|
-| Meios-blocos `▀ ▄ █` | 1 × 2 | Pixel quadrado, porque a célula tem 1:2. É o que o BitClaw já usa. |
+| Meios-blocos `▀ ▄ █` | 1 × 2 | Pixel quadrado, porque a célula tem 1:2. É o que o BrickBot já usa. |
 | Meios-blocos com cor de fundo | 1 × 2, duas cores | Dá duas cores por célula, mas a emenda entre `▀` e o fundo deixa riscos finos em algumas fontes. |
 | Quadrantes `▖ ▗ ▘ ▝` | 2 × 2 | Funcionam no Menlo. Ficam pequenos demais para um mascote de 15 pixels. |
 | Sextantes `🬀 🬁 🬂` | 2 × 3 | **Não existem no Menlo** (viram quadradinho vazio). Descartados. |
@@ -29,7 +29,7 @@ substitui ver no terminal de verdade.
    de peças".
 3. **Olho como buraco é mais robusto que olho pintado.** Olho pintado exige cor de fundo na célula
    (riscos na emenda, ver 1). O buraco deixa o fundo do terminal aparecer, em qualquer tema.
-4. **Os dois pinos no topo do corpo são a assinatura.** Sem eles é "um caranguejo"; com eles é o BitClaw.
+4. **Os dois pinos no topo do corpo são a assinatura.** Sem eles é "um caranguejo"; com eles é o BrickBot.
 5. **Amarelo `#FFCC00` em fundo claro tem pouco contraste.** Um tema claro precisa de âmbar mais escuro
    (`#D9A400` funcionou na prévia).
 6. **Só ASCII não carrega a marca.** Fica legível, mas sem a silhueta. Não entra no código.
@@ -50,7 +50,7 @@ linha do mar.
 - Só caracteres de largura 1: ASCII e blocos `U+2580–U+259F`. Nada de emoji nem sextantes.
 - Uma cor por objeto, sem cor de fundo. O fundo é sempre o do terminal.
 - A grade é a fonte: cada desenho mora num SVG de retângulos em `assets/` e o código o lê, como já faz
-  com `bitclaw-crab.svg`.
+  com `brickbot-crab.svg`.
 - Abaixo do tamanho que cabe, a arte some inteira; nunca aparece cortada.
 - `--no-color` e `NO_COLOR` desligam as cores, e a arte continua legível pela forma.
 
@@ -58,5 +58,5 @@ linha do mar.
 
 O primeiro mascote da boas-vindas vinha do mestre da identidade (15 × 11, pinças erguidas). No uso, ficou
 "monstruoso" ao lado do mascote do cabeçalho: parecia outro personagem. A boas-vindas passou a usar o
-mascote do cabeçalho ampliado, com as peças coloridas de `assets/bitclaw-bricks.svg`. Regra que fica:
+mascote do cabeçalho ampliado, com as peças coloridas de `assets/brickbot-bricks.svg`. Regra que fica:
 **o mascote é um só; telas maiores o ampliam, não o redesenham.**

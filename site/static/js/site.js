@@ -1,4 +1,4 @@
-/* BitClaw — site: tema, menu, busca, copiar, índice da página. Sem dependências. */
+/* BrickBot — site: tema, menu, busca, copiar, índice da página. Sem dependências. */
 (function () {
   "use strict";
   var doc = document, root = doc.documentElement;

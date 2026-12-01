@@ -6,7 +6,7 @@ Saída (commitada, para o build do Pages não depender de macOS):
   site/static/img/favicon-32.png      32x32
   site/static/img/apple-touch-icon.png 180x180
   site/static/img/icon-512.png        512x512
-  site/static/img/png/bitclaw-bricks.png  assets/bitclaw-bricks.svg em 2x
+  site/static/img/png/brickbot-bricks.png  assets/brickbot-bricks.svg em 2x
 
 O `qlmanage` só gera miniaturas quadradas; por isso cada SVG é embrulhado num SVG
 quadrado e depois cortado com `sips` na proporção original.
@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 OUT = ROOT / "site" / "static" / "img"
-CRAB = ROOT / "assets" / "bitclaw-crab.svg"
+CRAB = ROOT / "assets" / "brickbot-crab.svg"
 
 
 def inner(svg_path: Path) -> tuple[float, float, str]:
@@ -67,7 +67,7 @@ def render(svg_markup: str, width: int, height: int, dest: Path, scale_to: int |
 
 
 def crab_runs() -> str:
-    """O mascote de `assets/bitclaw-crab.svg` com as células de uma linha fundidas, sem fresta entre elas."""
+    """O mascote de `assets/brickbot-crab.svg` com as células de uma linha fundidas, sem fresta entre elas."""
     s = CRAB.read_text()
     cells = {(int(m[2]) // 24, int(m[1]) // 24) for m in re.finditer(r'x="(\d+)" y="(\d+)" width="24" height="24" fill="#FFCC00"', s)}
     out = []
@@ -98,8 +98,8 @@ def icon_svg() -> str:
 
 
 def main() -> None:
-    w, h, body = inner(ROOT / "assets" / "bitclaw-bricks.svg")
-    render(body, int(w), int(h), OUT / "png" / "bitclaw-bricks.png", scale_to=int(w) * 2)
+    w, h, body = inner(ROOT / "assets" / "brickbot-bricks.svg")
+    render(body, int(w), int(h), OUT / "png" / "brickbot-bricks.png", scale_to=int(w) * 2)
 
     font = "Helvetica Neue, Arial, sans-serif"
     panel_w = 600
@@ -107,7 +107,7 @@ def main() -> None:
     og = (
         '<rect width="1200" height="630" fill="#171717"/>'
         '<g fill="#FFCC00"><rect x="64" y="70" width="34" height="14" rx="5"/><rect x="108" y="70" width="34" height="14" rx="5"/></g>'
-        f'<text x="60" y="270" font-family="{font}" font-weight="900" font-size="132" letter-spacing="-6" fill="#F5F3EB">bit<tspan fill="#FFCC00">claw</tspan></text>'
+        f'<text x="60" y="270" font-family="{font}" font-weight="900" font-size="132" letter-spacing="-6" fill="#F5F3EB">brick<tspan fill="#FFCC00">bot</tspan></text>'
         f'<text x="64" y="345" font-family="{font}" font-weight="700" font-size="34" fill="#F5F3EB">Um agente de IA local,</text>'
         f'<text x="64" y="390" font-family="{font}" font-weight="700" font-size="34" fill="#FFCC00">montado peça por peça.</text>'
         '<text x="64" y="560" font-family="Menlo, monospace" font-size="24" fill="#A8A399">Rust · Ollama · documentação</text>'

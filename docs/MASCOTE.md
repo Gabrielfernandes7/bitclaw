@@ -1,4 +1,4 @@
-# Mascote do BitClaw: versões e variações
+# Mascote do BrickBot: versões e variações
 
 O mascote é um caranguejo-tijolo desenhado num mapa de pixels e mostrado no terminal com meios-blocos
 (`█ ▀ ▄`): cada célula do terminal junta dois pixels, o de cima e o de baixo. O código fica em
@@ -14,7 +14,7 @@ Legenda dos mapas: `Y` corpo, `T` pino, `S` pé (preenchidos); `E` olho (buraco)
 Esta é a **identidade oficial em ASCII** (escolhida em 2026-11-30): as próximas versões partem deste desenho,
 e a identidade 3D de `docs/identidade/` não é mais usada.
 
-10 colunas × 3 linhas, mapa 10×6. A grade vem de `assets/bitclaw-crab.svg` (`base_map`, lido uma vez):
+10 colunas × 3 linhas, mapa 10×6. A grade vem de `assets/brickbot-crab.svg` (`base_map`, lido uma vez):
 cada retângulo preenchido é um pixel, e um buraco no SVG é um olho. Os pinos e os pés são nomes sobre
 esses mesmos pixels, que os quadros movem por posição.
 
@@ -75,14 +75,14 @@ Mapa: igual ao atual, com a linha 5 `..YYYYYY..` no lugar de `.YYYYYYYY.`.
 ### 3.2 Boas-vindas: o mesmo mascote, ampliado, com as peças
 
 A tela de boas-vindas usa o mascote do cabeçalho na escala 2 (20 colunas × 6 linhas,
-`brand::crab_scaled`), cercado pelas peças coloridas de `assets/bitclaw-bricks.svg`, com as mesmas cores.
+`brand::crab_scaled`), cercado pelas peças coloridas de `assets/brickbot-bricks.svg`, com as mesmas cores.
 A vermelha fica junto da pinça, sendo encaixada, como na referência. Num terminal comum (escala 1) é o
 mascote do cabeçalho com peças de uma linha.
 
 Uma versão anterior usava um mascote grande feito do mestre da identidade (15 × 11, pinças erguidas). Saiu
 porque ficava "monstruosa" ao lado do mascote do cabeçalho: era outro bicho, não o mesmo maior.
 
-Para fundos claros: `docs/identidade/bitclaw-ambar.svg`, o mesmo mapa em âmbar `#D9A400`.
+Para fundos claros: `docs/identidade/brickbot-ambar.svg`, o mesmo mapa em âmbar `#D9A400`.
 
 ### 3.3 Compacto
 
@@ -112,9 +112,9 @@ Para terminais e fontes sem os caracteres de bloco, ou logs que passam por ferra
 
 ### 3.5 Tela do SOUL: feliz, segurando um coração
 
-Em uso (`src/app/soul_art.rs`): aparece no alto das cinco perguntas do SOUL (primeira abertura e `bitclaw soul`) e
+Em uso (`src/app/soul_art.rs`): aparece no alto das cinco perguntas do SOUL (primeira abertura e `brickbot soul`) e
 continua batendo enquanto a pessoa responde. Mapa de 14 × 12 pixels, 6 linhas de terminal. O corpo vem de
-`assets/bitclaw-crab.svg`, de olhos fechados (feliz); os braços sobem pelos lados e a mão fecha em volta do
+`assets/brickbot-crab.svg`, de olhos fechados (feliz); os braços sobem pelos lados e a mão fecha em volta do
 coração, com a ponta entre os dois pinos do topo. Caranguejo amarelo e coração vermelho (uma cor por desenho).
 
 Inchado (batida) e em repouso, os dois quadros:
@@ -144,6 +144,6 @@ O que pode dar a impressão de corte:
   deixavam metade da linha vazia; parecia faltar um pedaço embaixo. A versão atual usa blocos inteiros nas pernas.
 - **Espaçamento de linha da fonte.** Com espaçamento de linha acima de 1,0 (Terminal.app, VS Code) ou
   fontes que não desenham os blocos ocupando a célula inteira, aparecem faixas entre as linhas do mascote.
-  Isso vem do terminal, não do BitClaw.
+  Isso vem do terminal, não do BrickBot.
 - **Rolagem.** O cabeçalho é a primeira linha da conversa e rola com ela; com a conversa maior que a tela,
   só a parte de baixo do mascote fica visível no topo.

@@ -1,5 +1,5 @@
 ---
-description: Mapa do código do BitClaw: core, toolkit, adaptadores e app, e a regra de dependência entre eles.
+description: Mapa do código do BrickBot: core, toolkit, adaptadores e app, e a regra de dependência entre eles.
 ---
 # Arquitetura do código
 
@@ -9,7 +9,7 @@ Não é arquitetura hexagonal como doutrina: é só a regra de dependência, tor
 
 ```mermaid
 flowchart TD
-    subgraph app["app: o BitClaw em si"]
+    subgraph app["app: o BrickBot em si"]
         main["main.rs"]
         tui["tui/"]
         plain["plain.rs"]
@@ -69,7 +69,7 @@ Sem rede, sem terminal e sem provedor.
 
 `ollama/` traduz o núcleo para `/api/chat`; `openrouter/` traduz para `/chat/completions`; `lines.rs` lê respostas em streaming. Adicionar um provedor é escrever um adaptador novo: o core não muda.
 
-## `src/app/`: o BitClaw em si
+## `src/app/`: o BrickBot em si
 
 | Módulo | Papel |
 |---|---|
@@ -81,7 +81,7 @@ Sem rede, sem terminal e sem provedor.
 | `plain.rs` | O modo simples. |
 | `tui/` | A interface de terminal com ratatui: conversa, painéis, comandos, mascote, Markdown, menção `@`, histórico, área de transferência. |
 
-A TUI roda a sessão numa **thread** própria (`worker.rs`) e conversa com ela por canais. O mascote é lido de `assets/bitclaw-crab.svg`, a fonte única da arte: veja [O mascote](../marca/mascote.md).
+A TUI roda a sessão numa **thread** própria (`worker.rs`) e conversa com ela por canais. O mascote é lido de `assets/brickbot-crab.svg`, a fonte única da arte: veja [O mascote](../marca/mascote.md).
 
 ## Pilha
 

@@ -26,17 +26,17 @@ O repositório traz quatro, em `skills/`:
 
 Forma geral: `/skill install <dono/repo | https://…> [--path pasta] [--ref tag]`.
 
-1. O BitClaw baixa a skill de um repositório git (`git clone --depth 1`).
+1. O BrickBot baixa a skill de um repositório git (`git clone --depth 1`).
 2. Mostra a **origem, o commit, os arquivos, os scripts e o corpo do `SKILL.md`**.
 3. Só instala depois de `/skill yes` (`/skill no` descarta).
 
-A skill vai para `.bitclaw/skills/<nome>/`, separada do `skills/` do projeto. Se o repositório tem várias skills, o BitClaw diz quais e pede `--path`.
+A skill vai para `.brickbot/skills/<nome>/`, separada do `skills/` do projeto. Se o repositório tem várias skills, o BrickBot diz quais e pede `--path`.
 
 Recusas: origem que não seja `https://` ou `dono/repo`, link simbólico, mais de 200 arquivos ou 2 MB. Nunca sobrescreve uma skill existente.
 
 ### Só carrega com digest aprovado
 
-`/skill install` grava o **SHA-256 da pasta** em `.bitclaw/skills.lock`. Uma skill instalada cujo conteúdo mudou, ou sem digest, **não é carregada**, e a lista de ignoradas diz por quê. Uma skill instalada antes do digest existir precisa ser apagada e instalada de novo.
+`/skill install` grava o **SHA-256 da pasta** em `.brickbot/skills.lock`. Uma skill instalada cujo conteúdo mudou, ou sem digest, **não é carregada**, e a lista de ignoradas diz por quê. Uma skill instalada antes do digest existir precisa ser apagada e instalada de novo.
 
 > Uma skill é texto que o modelo vai seguir. Leia a prévia antes de aprovar.
 
@@ -44,8 +44,8 @@ Recusas: origem que não seja `https://` ou `dono/repo`, link simbólico, mais d
 
 O **SOUL.md** é quem o agente é *para você*: nome, idioma, tamanho das respostas, se explica antes de alterar e o que você faz. Não é fato do projeto, e sim da relação.
 
-- A primeira abertura faz **cinco perguntas** (`pular` dispensa). `bitclaw soul` refaz.
-- O arquivo fica em `~/.config/bitclaw/SOUL.md`; um `.bitclaw/SOUL.md` no projeto vale mais.
+- A primeira abertura faz **cinco perguntas** (`pular` dispensa). `brickbot soul` refaz.
+- O arquivo fica em `~/.config/brickbot/SOUL.md`; um `.brickbot/SOUL.md` no projeto vale mais.
 - `/soul` mostra o que está em vigor.
 - É montado por molde, **sem modelo**, e entra no prompt do sistema cortado em 1200 caracteres.
 - Só vale na próxima abertura.

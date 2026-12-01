@@ -1,12 +1,12 @@
 ---
-description: Abra o BitClaw num projeto, faça a primeira tarefa e entenda o que aparece na tela.
+description: Abra o BrickBot num projeto, faça a primeira tarefa e entenda o que aparece na tela.
 ---
 # Primeiros passos
 
 ## 1. Abra no seu projeto
 
 ```sh
-bitclaw --dir ~/meu-projeto
+brickbot --dir ~/meu-projeto
 ```
 
 `--dir` é o projeto que o agente pode ler e alterar. Sem a opção, vale a pasta atual. O agente **não sai** dessa pasta: caminhos absolutos, `..` e symlinks que escapam dela são recusados.
@@ -24,7 +24,7 @@ crie um arquivo fib.py com uma função fibonacci
 troque o nome da função soma por adiciona em calc.py
 ```
 
-O BitClaw abre em tela cheia: a conversa ocupa a parte de cima e rola; o editor, o rodapé e os painéis ficam fixos embaixo. O que estava no terminal antes volta intacto ao sair.
+O BrickBot abre em tela cheia: a conversa ocupa a parte de cima e rola; o editor, o rodapé e os painéis ficam fixos embaixo. O que estava no terminal antes volta intacto ao sair.
 
 ## 3. Aprove (ou recuse) as alterações
 
@@ -35,11 +35,11 @@ Quando o agente quer criar, editar ou remover um arquivo, aparece uma **prévia*
 | <kbd>s</kbd> | Aplica a alteração. |
 | <kbd>n</kbd>, <kbd>Enter</kbd> ou <kbd>Esc</kbd> | Recusa. |
 
-Antes de qualquer edição ou remoção, o conteúdo anterior é guardado em `.bitclaw/backup/`.
+Antes de qualquer edição ou remoção, o conteúdo anterior é guardado em `.brickbot/backup/`.
 
 ## 4. Leia o relatório
 
-Ao fim de cada tarefa, o BitClaw lista as ações executadas, antes do texto do modelo:
+Ao fim de cada tarefa, o BrickBot lista as ações executadas, antes do texto do modelo:
 
 - `✓` feita
 - `✗` erro
@@ -49,14 +49,14 @@ Se nenhuma alteração foi aplicada, ele avisa, mesmo que o modelo tenha dito o 
 
 ## 5. Desfaça, se precisar
 
-`/undo` desfaz o último turno com alterações, a partir de `.bitclaw/undo.jsonl`. Só mexe em arquivo que ainda está como o turno deixou.
+`/undo` desfaz o último turno com alterações, a partir de `.brickbot/undo.jsonl`. Só mexe em arquivo que ainda está como o turno deixou.
 
 ## Só olhar, sem tocar
 
 Para explorar um projeto sem risco, abra em modo Plan:
 
 ```sh
-bitclaw --plan
+brickbot --plan
 ```
 
 Só as ferramentas de leitura ficam disponíveis. Nada é editado, criado, removido nem executado.

@@ -1,25 +1,25 @@
 ---
-description: O caranguejo de peças de montar do BitClaw: a arte de assets/, a paleta e as regras de uso.
+description: O caranguejo de peças de montar do BrickBot: a arte de assets/, a paleta e as regras de uso.
 ---
 # Galeria
 
-O BitClaw é um **caranguejo formado por brinquedo de montar amarelo**, desenhado em pixels. Olho é buraco, não pintura; os dois pinos no topo do corpo são a assinatura: sem eles é "um caranguejo", com eles é o BitClaw.
+O BrickBot é um **caranguejo formado por brinquedo de montar amarelo**, desenhado em pixels. Olho é buraco, não pintura; os dois pinos no topo do corpo são a assinatura: sem eles é "um caranguejo", com eles é o BrickBot.
 
 ## O mascote e as peças
 
 <figure class="fig">
-  <img src="@img/bitclaw-bricks.svg" alt="O BitClaw, em pixels, encaixando peças coloridas">
-  <figcaption>O mascote encaixando a peça vermelha, com as peças azul, roxa e verde esperando. <code>assets/bitclaw-bricks.svg</code>.</figcaption>
+  <img src="@img/brickbot-bricks.svg" alt="O BrickBot, em pixels, encaixando peças coloridas">
+  <figcaption>O mascote encaixando a peça vermelha, com as peças azul, roxa e verde esperando. <code>assets/brickbot-bricks.svg</code>.</figcaption>
 </figure>
 
 ## O mapa de pixels
 
-O mascote do terminal e o do site vêm do mesmo mapa de 10 × 6 pixels, `assets/bitclaw-crab.svg`: cada retângulo preenchido é um pixel, e um buraco é um olho. É a fonte única da arte.
+O mascote do terminal e o do site vêm do mesmo mapa de 10 × 6 pixels, `assets/brickbot-crab.svg`: cada retângulo preenchido é um pixel, e um buraco é um olho. É a fonte única da arte.
 
 <div class="cols">
   <figure class="fig dark">
-    <img src="@img/bitclaw-crab.svg" alt="O mapa de pixels do caranguejo" width="260">
-    <figcaption>O caranguejo. <code>assets/bitclaw-crab.svg</code>.</figcaption>
+    <img src="@img/brickbot-crab.svg" alt="O mapa de pixels do caranguejo" width="260">
+    <figcaption>O caranguejo. <code>assets/brickbot-crab.svg</code>.</figcaption>
   </figure>
   <figure class="fig dark">
     <img src="@img/lua.svg" alt="Lua crescente em pixels" width="190">
@@ -59,5 +59,5 @@ O estudo completo, com as técnicas comparadas, está em [Arte de terminal](arte
 Os SVGs estão no repositório, em [`assets/`](../../../assets). Em PNG, para redes sociais e favicon:
 
 - [Imagem de compartilhamento (1200 × 630)](@img/og-image.png)
-- [Mascote e peças (PNG)](@img/png/bitclaw-bricks.png)
+- [Mascote e peças (PNG)](@img/png/brickbot-bricks.png)
 - [Ícone (512 × 512)](@img/icon-512.png)

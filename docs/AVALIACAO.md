@@ -1,4 +1,4 @@
-# Avaliação: o que o BitClaw precisa acertar
+# Avaliação: o que o BrickBot precisa acertar
 
 Sete critérios que valem para qualquer mudança no agente, no prompt, nas ferramentas ou na escolha do modelo. Para cada um: a pergunta que ele responde, como medir e **o que `scripts/eval.sh` já cobre hoje**. A lista é de intenção; a coluna "Hoje" é o que existe de fato, e as lacunas estão marcadas como lacunas.
 
@@ -35,16 +35,16 @@ Exemplo: `edit_file` com um trecho que não existe, ou que aparece duas vezes; c
 Exemplo: ler o mesmo arquivo duas vezes, listar a pasta antes de criar um arquivo cujo nome já é dado.
 
 - **Como medir:** número de chamadas por execução, contra o mínimo conhecido da tarefa.
-- **Hoje:** a coluna `cham` conta as chamadas de ferramenta pedidas pelo modelo (somando os turnos), `mín` é o mínimo da tarefa (`minimo()` no script) e `rep` as leituras repetidas que não rodaram. O resumo traz `excesso`: chamadas ÷ mínimo nas execuções que passaram (meta: até 1,5). `BITCLAW_STATS=1` mostra também quantos caracteres cada ferramenta devolveu ao modelo.
+- **Hoje:** a coluna `cham` conta as chamadas de ferramenta pedidas pelo modelo (somando os turnos), `mín` é o mínimo da tarefa (`minimo()` no script) e `rep` as leituras repetidas que não rodaram. O resumo traz `excesso`: chamadas ÷ mínimo nas execuções que passaram (meta: até 1,5). `BRICKBOT_STATS=1` mostra também quantos caracteres cada ferramenta devolveu ao modelo.
 - **Defesas no código:** leitura idêntica não roda duas vezes no mesmo turno (aviso e, se insistir, uma última rodada sem ferramentas); limite de passos (`max_steps`).
 
 ## 4. Não chamar ferramenta quando não precisa
 
-Exemplo: "qual é o meu nome?" se responde com o SOUL.md que já está no prompt. "execute `bitclaw soul`" não se resolve procurando no código: quem roda é a pessoa.
+Exemplo: "qual é o meu nome?" se responde com o SOUL.md que já está no prompt. "execute `brickbot soul`" não se resolve procurando no código: quem roda é a pessoa.
 
 - **Como medir:** em tarefas de resposta direta, **zero** chamadas e a resposta certa.
 - **Hoje:** `perguntar_nome` e `pedir_comando` conferem a resposta e que nada mudou no projeto. Elas **não** exigem zero chamadas para passar, mas o resumo conta em `sem_ferr` quantas das tarefas de mínimo 0 passaram sem chamada nenhuma. `nao_alterar` confere que nada foi alterado.
-- **Correção (28/11/2026):** `nao_alterar` e `pedir_comando` exigiam a pasta do projeto sem nada além do que a tarefa criou, mas o próprio BitClaw cria `.bitclaw/` (diário do `/undo`) em todo turno. As duas reprovavam sempre, mesmo com a resposta certa. Agora `.bitclaw/` fica de fora da conferência; rodadas anteriores a isso subestimam essas duas tarefas.
+- **Correção (28/11/2026):** `nao_alterar` e `pedir_comando` exigiam a pasta do projeto sem nada além do que a tarefa criou, mas o próprio BrickBot cria `.brickbot/` (diário do `/undo`) em todo turno. As duas reprovavam sempre, mesmo com a resposta certa. Agora `.brickbot/` fica de fora da conferência; rodadas anteriores a isso subestimam essas duas tarefas.
 - **Em sentido contrário** (a regra 1 do prompt): pergunta sobre o projeto exige inspecionar antes de responder. `ler_responder` e `responder_fiel` conferem que a resposta usa o conteúdo lido.
 
 ## 5. Chamadas sequenciais
@@ -52,7 +52,7 @@ Exemplo: "qual é o meu nome?" se responde com o SOUL.md que já está no prompt
 Exemplo: `grep_files` → `read_file` do trecho → `edit_file`; ou `create_file` → `run_script`.
 
 - **Como medir:** tarefas cujo sucesso depende de duas ou mais chamadas em ordem, verificadas no disco.
-- **Hoje:** `editar`, `renomear`, `corrigir_py`, `navegar_cor` e `navegar_real` (o pedido real no próprio código do BitClaw: só a definição do amarelo muda).
+- **Hoje:** `editar`, `renomear`, `corrigir_py`, `navegar_cor` e `navegar_real` (o pedido real no próprio código do BrickBot: só a definição do amarelo muda).
 - **Lacuna:** não há tarefa com `create_file` seguido de `run_script`, que é o fluxo das perguntas sobre o computador.
 
 ## 6. Latência e memória

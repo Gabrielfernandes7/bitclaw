@@ -1,9 +1,9 @@
 ---
-description: Teclas, comandos com barra, menção @ de arquivos e opções de linha de comando do BitClaw.
+description: Teclas, comandos com barra, menção @ de arquivos e opções de linha de comando do BrickBot.
 ---
 # No prompt
 
-Digite a tarefa em linguagem natural e pressione <kbd>Enter</kbd>. O BitClaw abre em tela cheia: a conversa ocupa a parte de cima e rola, e o editor, o rodapé e os painéis ficam fixos embaixo.
+Digite a tarefa em linguagem natural e pressione <kbd>Enter</kbd>. O BrickBot abre em tela cheia: a conversa ocupa a parte de cima e rola, e o editor, o rodapé e os painéis ficam fixos embaixo.
 
 ## Opções de linha de comando
 
@@ -15,7 +15,7 @@ Digite a tarefa em linguagem natural e pressione <kbd>Enter</kbd>. O BitClaw abr
 | `--url U` | `http://localhost:11434` | Endereço do Ollama. |
 | `--yes` | desligado | Aplica edições, criações e remoções sem pedir confirmação. Use com cuidado. Não vale para `run_script` nem para comandos de alteração. |
 | `--plan` | desligado | Modo Plan: só ferramentas de leitura. |
-| `--openrouter` | desligado | Abre com o agente gerado por `bitclaw openrouter`. Veja [Usar o OpenRouter](configuracao.md#usar-o-openrouter). |
+| `--openrouter` | desligado | Abre com o agente gerado por `brickbot openrouter`. Veja [Usar o OpenRouter](configuracao.md#usar-o-openrouter). |
 | `--fresh` | desligado | Abre como na primeira vez, com estado global temporário que some ao sair. Veja [Testar como primeiro acesso](../inicio/instalacao.md#testar-como-primeiro-acesso). |
 | `--think` | desligado | Liga o raciocínio (*thinking*) do modelo. Gasta mais tokens; nem todo modelo suporta. |
 | `--no-color` | desligado | Desliga as cores. Também vale com `NO_COLOR` e quando a saída não é um terminal. |
@@ -23,7 +23,7 @@ Digite a tarefa em linguagem natural e pressione <kbd>Enter</kbd>. O BitClaw abr
 | `-V`, `--version` | | Mostra a versão. |
 | `-h`, `--help` | | Mostra a ajuda. |
 
-Subcomandos: `bitclaw openrouter [status|logout]`, `bitclaw update`, `bitclaw uninstall [--yes] [--purge]` e `bitclaw soul` (refaz as perguntas do [SOUL.md](skills.md#soulmd)).
+Subcomandos: `brickbot openrouter [status|logout]`, `brickbot update`, `brickbot uninstall [--yes] [--purge]` e `brickbot soul` (refaz as perguntas do [SOUL.md](skills.md#soulmd)).
 
 ## Teclas
 
@@ -65,7 +65,7 @@ Digite `/` para abrir o menu. Setas escolhem, <kbd>Tab</kbd> completa, <kbd>Ente
 | `/soul` | Mostra o SOUL.md em vigor. |
 | `/init` | Cria um `AGENTS.md` com fatos do próprio repositório, sem usar modelo. |
 | `/undo` | Desfaz o último turno com alterações. |
-| `/restart-dev` | Recompila e reabre o BitClaw no lugar (só em desenvolvimento). |
+| `/restart-dev` | Recompila e reabre o BrickBot no lugar (só em desenvolvimento). |
 | `/welcome-dev` | Reabre como na primeira vez, com a tela de boas-vindas. Não apaga nada. |
 | `/openrouter` | Configura o OpenRouter (chave, modelo, agente) no terminal e reabre com ele. |
 | `/exit`, `/quit` | Encerra o programa. |
@@ -86,4 +86,4 @@ Digite `/` para abrir o menu. Setas escolhem, <kbd>Tab</kbd> completa, <kbd>Ente
 
 ## Modo simples
 
-Quando a entrada ou a saída não é um terminal (pipes, scripts), o BitClaw usa um modo simples: uma tarefa por linha, texto puro e sem cores.
+Quando a entrada ou a saída não é um terminal (pipes, scripts), o BrickBot usa um modo simples: uma tarefa por linha, texto puro e sem cores.

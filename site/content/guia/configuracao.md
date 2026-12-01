@@ -1,12 +1,12 @@
 ---
-description: O agente do BitClaw é um arquivo TOML: modelo, ferramentas, limites. Ollama e OpenRouter.
+description: O agente do BrickBot é um arquivo TOML: modelo, ferramentas, limites. Ollama e OpenRouter.
 ---
 # Configuração
 
-O comportamento do agente vem de um arquivo **TOML**. O padrão é [`agents/bitclaw.toml`](../../../agents/bitclaw.toml), embutido no binário. Para usar outro:
+O comportamento do agente vem de um arquivo **TOML**. O padrão é [`agents/brickbot.toml`](../../../agents/brickbot.toml), embutido no binário. Para usar outro:
 
 ```sh
-bitclaw --config meu-agente.toml
+brickbot --config meu-agente.toml
 ```
 
 O formato foi escolhido por ser legível e não exigir código para trocar prompt, ferramentas, modelo ou limites.
@@ -14,7 +14,7 @@ O formato foi escolhido por ser legível e não exigir código para trocar promp
 ## Um agente completo
 
 ```toml
-name = "BitClaw"
+name = "BrickBot"
 system_prompt = "Você é ..."
 tools = ["list_dir", "read_file", "edit_file", "create_file", "delete_file"]
 
@@ -45,24 +45,24 @@ O core só conhece `[model]` e `[limits]`; `url` e `temperature` pertencem à se
 O caminho curto é um comando só:
 
 ```sh
-bitclaw openrouter      # chave, modelo e agente, em três passos
-bitclaw --openrouter    # abre com o agente gerado
+brickbot openrouter      # chave, modelo e agente, em três passos
+brickbot --openrouter    # abre com o agente gerado
 ```
 
-`bitclaw openrouter`:
+`brickbot openrouter`:
 
-1. **Chave.** Lê a chave sem mostrá-la (um `*` por caractere) e a confere no OpenRouter: mostra o nome da chave e o crédito que resta. Se a variável `OPENROUTER_API_KEY` já existe, usa essa. Você escolhe se a chave fica guardada em `~/.config/bitclaw/openrouter.key` (permissão 600; o BitClaw recusa o arquivo se outras pessoas puderem lê-lo) ou só na variável de ambiente.
+1. **Chave.** Lê a chave sem mostrá-la (um `*` por caractere) e a confere no OpenRouter: mostra o nome da chave e o crédito que resta. Se a variável `OPENROUTER_API_KEY` já existe, usa essa. Você escolhe se a chave fica guardada em `~/.config/brickbot/openrouter.key` (permissão 600; o BrickBot recusa o arquivo se outras pessoas puderem lê-lo) ou só na variável de ambiente.
 2. **Modelo.** Lista os modelos que chamam ferramentas, gratuitos primeiro. Um número escolhe, um texto filtra, Enter fica com o sugerido.
-3. **Agente.** Grava `~/.config/bitclaw/openrouter.toml`, o mesmo agente de [`agents/openrouter.toml`](../../../agents/openrouter.toml) com o modelo e a janela trocados.
+3. **Agente.** Grava `~/.config/brickbot/openrouter.toml`, o mesmo agente de [`agents/openrouter.toml`](../../../agents/openrouter.toml) com o modelo e a janela trocados.
 
 Nada é gravado antes do fim, e a chave nunca vai para o TOML. Para conferir ou desfazer:
 
 ```sh
-bitclaw openrouter status    # a chave vale? qual agente e modelo estão em vigor?
-bitclaw openrouter logout    # apaga a chave guardada e o agente gerado
+brickbot openrouter status    # a chave vale? qual agente e modelo estão em vigor?
+brickbot openrouter logout    # apaga a chave guardada e o agente gerado
 ```
 
-`bitclaw uninstall` também apaga a chave guardada. A variável de ambiente sempre vale mais que o arquivo.
+`brickbot uninstall` também apaga a chave guardada. A variável de ambiente sempre vale mais que o arquivo.
 
 ### À mão
 
@@ -83,7 +83,7 @@ temperature = 0.1
 
 ```sh
 export OPENROUTER_API_KEY=...
-bitclaw --config meu-agente.toml
+brickbot --config meu-agente.toml
 ```
 
 Há um exemplo pronto em [`agents/openrouter.toml`](../../../agents/openrouter.toml).
@@ -93,22 +93,22 @@ Há um exemplo pronto em [`agents/openrouter.toml`](../../../agents/openrouter.t
 - `/context` só muda o orçamento do histórico: no OpenRouter a janela real é a do modelo.
 - Erros 401 (chave), 402 (créditos) e 429 (limite) viram mensagens legíveis. Nenhuma mensagem, `/status` ou log mostra a chave.
 
-> **Privacidade.** Com um provedor remoto, o conteúdo dos arquivos que o agente ler e o histórico da conversa saem da sua máquina. O BitClaw avisa na abertura.
+> **Privacidade.** Com um provedor remoto, o conteúdo dos arquivos que o agente ler e o histórico da conversa saem da sua máquina. O BrickBot avisa na abertura.
 
 ## Variáveis de ambiente
 
 | Variável | Efeito |
 |---|---|
 | `NO_COLOR` | Desliga as cores. |
-| `BITCLAW_WELCOME=1` | Mostra a tela de boas-vindas de novo. |
-| `BITCLAW_NO_UPDATE_CHECK=1` | Desliga a consulta de versão nova. |
-| `BITCLAW_STATS=1` | Mostra, a cada turno, quantos caracteres cada ferramenta devolveu ao modelo. |
-| `BITCLAW_INSTALL_DIR`, `BITCLAW_VERSION` | Só para o `install.sh`. |
+| `BRICKBOT_WELCOME=1` | Mostra a tela de boas-vindas de novo. |
+| `BRICKBOT_NO_UPDATE_CHECK=1` | Desliga a consulta de versão nova. |
+| `BRICKBOT_STATS=1` | Mostra, a cada turno, quantos caracteres cada ferramenta devolveu ao modelo. |
+| `BRICKBOT_INSTALL_DIR`, `BRICKBOT_VERSION` | Só para o `install.sh`. |
 
 ## Onde ficam os arquivos
 
 | Lugar | O que guarda |
 |---|---|
-| `~/.config/bitclaw/` (ou `$XDG_CONFIG_HOME/bitclaw`) | Estado global: cache do aviso de versão, marca da boas-vindas e o SOUL.md global. |
-| `.bitclaw/` no projeto | Backups, diário do `/undo`, recibos de aprovação, skills instaladas e SOUL.md do projeto. |
+| `~/.config/brickbot/` (ou `$XDG_CONFIG_HOME/brickbot`) | Estado global: cache do aviso de versão, marca da boas-vindas e o SOUL.md global. |
+| `.brickbot/` no projeto | Backups, diário do `/undo`, recibos de aprovação, skills instaladas e SOUL.md do projeto. |
 | `AGENTS.md` no projeto | Fatos do repositório para agentes (criado pelo `/init`). |

@@ -1,5 +1,5 @@
 ---
-description: As ferramentas embutidas do BitClaw: leitura, busca, edição, scripts e comandos conhecidos.
+description: As ferramentas embutidas do BrickBot: leitura, busca, edição, scripts e comandos conhecidos.
 ---
 # Ferramentas
 
@@ -28,11 +28,11 @@ O agente age no projeto por **ferramentas**. Cada uma é uma implementação da 
 
 **`find_files`** acha arquivos e pastas pelo nome ou caminho, sem ler o conteúdo, com as mesmas regras de `grep_files`.
 
-As duas buscas pulam o que o `.gitignore` da raiz ignora, arquivos e pastas ocultos (`.env`, `.git`, `.bitclaw`), `target`, `node_modules`, `dist`, `build` e arquivos binários. Uma pasta dessas passada em `path` é percorrida.
+As duas buscas pulam o que o `.gitignore` da raiz ignora, arquivos e pastas ocultos (`.env`, `.git`, `.brickbot`), `target`, `node_modules`, `dist`, `build` e arquivos binários. Uma pasta dessas passada em `path` é percorrida.
 
 ## Alteração
 
-- **`edit_file`** troca um trecho exato que aparece uma única vez. Mostra o diff com contexto, pede confirmação e salva um backup em `.bitclaw/backup/`. Só altera arquivos existentes.
+- **`edit_file`** troca um trecho exato que aparece uma única vez. Mostra o diff com contexto, pede confirmação e salva um backup em `.brickbot/backup/`. Só altera arquivos existentes.
 - **`create_file`** recusa sobrescrever um arquivo existente.
 - **`create_dir`** cria as pastas pais que faltarem e recusa pasta existente.
 - **`delete_file`** salva um backup, não remove diretórios, e sua prévia é do tipo *remoção*: nunca entra numa aprovação em lote (`a`).

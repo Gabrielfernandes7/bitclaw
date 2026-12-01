@@ -1,5 +1,5 @@
 ---
-description: Como rodar os testes, a avaliação com modelos reais e como publicar uma versão do BitClaw.
+description: Como rodar os testes, a avaliação com modelos reais e como publicar uma versão do BrickBot.
 ---
 # Testes e releases
 
@@ -34,9 +34,9 @@ Os resultados e os diagnósticos estão em [Modelos e diagnósticos](../projeto/
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
-O workflow `.github/workflows/release.yml` compila e testa em cada plataforma, num runner nativo, e publica `bitclaw-<alvo>.tar.gz` e `SHA256SUMS` no release. Ele **falha se a tag não bater com o `Cargo.toml`**.
+O workflow `.github/workflows/release.yml` compila e testa em cada plataforma, num runner nativo, e publica `brickbot-<alvo>.tar.gz` e `SHA256SUMS` no release. Ele **falha se a tag não bater com o `Cargo.toml`**.
 
-O `install.sh` e o `bitclaw update` leem esses mesmos arquivos; o contrato está no topo de `src/app/update.rs`. Nem o `curl` do `install.sh` nem a consulta do `bitclaw update` usam credenciais: só funcionam com o repositório público.
+O `install.sh` e o `brickbot update` leem esses mesmos arquivos; o contrato está no topo de `src/app/update.rs`. Nem o `curl` do `install.sh` nem a consulta do `brickbot update` usam credenciais: só funcionam com o repositório público.
 
 ## Este site
 

@@ -1,5 +1,5 @@
 ---
-description: Como o BitClaw mantém o histórico dentro da janela do modelo, sem perder o prompt do sistema.
+description: Como o BrickBot mantém o histórico dentro da janela do modelo, sem perder o prompt do sistema.
 ---
 # Contexto
 
@@ -34,7 +34,7 @@ O orçamento é calculado como `(janela − saída reservada) × caracteres por 
 | `/context 32k` | Troca o orçamento (`16384`, `16k`…). |
 | `/context reset` | Volta ao valor da configuração (`model.context_window`). |
 
-Para ver quanto cada ferramenta devolveu ao modelo em cada turno, rode com `BITCLAW_STATS=1`.
+Para ver quanto cada ferramenta devolveu ao modelo em cada turno, rode com `BRICKBOT_STATS=1`.
 
 > Com o OpenRouter, `/context` só muda o orçamento do histórico: a janela real é a do modelo.
 

@@ -1,14 +1,14 @@
 ---
-description: Por que o BitClaw existe, a régua que mede o projeto e o que ele recusa ser.
+description: Por que o BrickBot existe, a régua que mede o projeto e o que ele recusa ser.
 ---
 # Filosofia
 
-BitClaw é um **Agent Core** experimental, modular e extensível: uma fundação para construir agentes de IA sem reimplementar a infraestrutura básica. Ele não é um agente especializado, nem um clone do OpenClaw.
+BrickBot é um **Agent Core** experimental, modular e extensível: uma fundação para construir agentes de IA sem reimplementar a infraestrutura básica. Ele não é um agente especializado, nem um clone do OpenClaw.
 
-O nome e o mascote contam a ideia. O BitClaw é um caranguejo **feito de peças de montar**, e o software segue o mesmo princípio: cada parte (modelo, ferramenta, interface) é uma peça que se encaixa e se troca sem desmontar o resto.
+O nome e o mascote contam a ideia. O BrickBot é um caranguejo **feito de peças de montar**, e o software segue o mesmo princípio: cada parte (modelo, ferramenta, interface) é uma peça que se encaixa e se troca sem desmontar o resto.
 
 <figure class="fig">
-  <img src="@img/bitclaw-bricks.svg" alt="O BitClaw, em pixels, encaixando peças coloridas">
+  <img src="@img/brickbot-bricks.svg" alt="O BrickBot, em pixels, encaixando peças coloridas">
   <figcaption>As peças coloridas são o que encaixa no corpo amarelo: um modelo, uma ferramenta, um agente novo.</figcaption>
 </figure>
 
@@ -35,13 +35,13 @@ Na arquitetura isso vira uma regra de dependência: o core não conhece ninguém
 
 ## Princípios de produto
 
-**Local primeiro.** O padrão é um modelo pequeno rodando na sua máquina, via Ollama. Com um provedor remoto (OpenRouter), o BitClaw avisa que o conteúdo lido sai da máquina.
+**Local primeiro.** O padrão é um modelo pequeno rodando na sua máquina, via Ollama. Com um provedor remoto (OpenRouter), o BrickBot avisa que o conteúdo lido sai da máquina.
 
-**Você aprova, o agente propõe.** Edições, criações e remoções mostram uma prévia e esperam sua decisão. Scripts sempre pedem confirmação. Cada decisão deixa um recibo em `.bitclaw/approvals.jsonl`, e `/undo` desfaz o último turno com alterações.
+**Você aprova, o agente propõe.** Edições, criações e remoções mostram uma prévia e esperam sua decisão. Scripts sempre pedem confirmação. Cada decisão deixa um recibo em `.brickbot/approvals.jsonl`, e `/undo` desfaz o último turno com alterações.
 
-**Honestidade antes de simpatia.** Ao fim de cada tarefa, o BitClaw lista as ações que de fato aconteceram (`✓`, `✗`, `⊘`). Se o texto do modelo diz que criou, alterou ou removeu algo que as ações não confirmam, o programa avisa.
+**Honestidade antes de simpatia.** Ao fim de cada tarefa, o BrickBot lista as ações que de fato aconteceram (`✓`, `✗`, `⊘`). Se o texto do modelo diz que criou, alterou ou removeu algo que as ações não confirmam, o programa avisa.
 
-**Pequeno não é frágil.** O BitClaw é pensado para modelos de poucos bilhões de parâmetros: o contexto tem orçamento, as buscas cortam a saída, um detector de laço interrompe repetição e chamadas de ferramenta escritas como texto são reconhecidas.
+**Pequeno não é frágil.** O BrickBot é pensado para modelos de poucos bilhões de parâmetros: o contexto tem orçamento, as buscas cortam a saída, um detector de laço interrompe repetição e chamadas de ferramenta escritas como texto são reconhecidas.
 
 **Verifique no disco, não no texto.** A avaliação com modelos reais confere o resultado nos arquivos, não no que o modelo afirma.
 

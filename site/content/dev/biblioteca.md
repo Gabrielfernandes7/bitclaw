@@ -1,14 +1,14 @@
 ---
-description: Monte um agente novo sobre o core do BitClaw com Session, ChatModel, Tool e Approver.
+description: Monte um agente novo sobre o core do BrickBot com Session, ChatModel, Tool e Approver.
 ---
 # Usar como biblioteca
 
-O crate `bitclaw` expõe o **core**. Um agente novo monta uma `Session` com um modelo, um aprovador e um registro de ferramentas, **sem editar o core**. Essa é a régua do projeto: veja a [Filosofia](../inicio/filosofia.md).
+O crate `brickbot` expõe o **core**. Um agente novo monta uma `Session` com um modelo, um aprovador e um registro de ferramentas, **sem editar o core**. Essa é a régua do projeto: veja a [Filosofia](../inicio/filosofia.md).
 
 ## A montagem
 
 ```rust
-use bitclaw::{agent::Silent, config::AgentConfig, session::Session, toolkit, tools::AutoApprover};
+use brickbot::{agent::Silent, config::AgentConfig, session::Session, toolkit, tools::AutoApprover};
 
 let cfg = AgentConfig::from_toml(include_str!("agente.toml"))?;
 let tools = toolkit::registry_from_names(&cfg.tools)?
@@ -27,13 +27,13 @@ println!("{}", relatorio.text);
 
 | Peça | Contrato | Para quê |
 |---|---|---|
-| **Modelo** | `bitclaw::agent::ChatModel` | Qualquer provedor. O adaptador do Ollama está em `bitclaw::ollama`, mas o core não depende dele. |
-| **Ferramenta** | `bitclaw::tools::Tool` | `name`, `spec` e `run`; entra no `Registry`. `spec` descreve a ferramenta sem formato de provedor, e cada adaptador a traduz para a sua API. |
-| **Aprovador** | `bitclaw::tools::Approver` | Decide sobre cada `Preview` de alteração. `AutoApprover` aprova tudo; você pode recusar tudo, perguntar numa interface própria… |
-| **Observador** | `bitclaw::agent::Progress` | Recebe os passos de ferramenta e a espera do modelo. `Silent` ignora. |
+| **Modelo** | `brickbot::agent::ChatModel` | Qualquer provedor. O adaptador do Ollama está em `brickbot::ollama`, mas o core não depende dele. |
+| **Ferramenta** | `brickbot::tools::Tool` | `name`, `spec` e `run`; entra no `Registry`. `spec` descreve a ferramenta sem formato de provedor, e cada adaptador a traduz para a sua API. |
+| **Aprovador** | `brickbot::tools::Approver` | Decide sobre cada `Preview` de alteração. `AutoApprover` aprova tudo; você pode recusar tudo, perguntar numa interface própria… |
+| **Observador** | `brickbot::agent::Progress` | Recebe os passos de ferramenta e a espera do modelo. `Silent` ignora. |
 | **Configuração** | `AgentConfig` (TOML) | Prompt, ferramentas, modelo e limites como dado. |
 
-As ferramentas de arquivo e `run_script` vêm do `bitclaw::toolkit` e são **opcionais**: um agente de domínio pode não usar nenhuma.
+As ferramentas de arquivo e `run_script` vêm do `brickbot::toolkit` e são **opcionais**: um agente de domínio pode não usar nenhuma.
 
 ## Um agente completo em um arquivo
 

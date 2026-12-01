@@ -56,7 +56,7 @@ Nosso projeto já compartilha algumas decisões com ele: `Tool` como trait com `
 
 ### 3.1 Permissões em camadas: "aprovação não é sandbox"
 
-O `docs/SANDBOX.md` deixa explícito que **aprovação** (perguntar ao usuário), **ferramentas que conhecem o workspace** e **sandbox do SO** são controles separados. Hoje, no BitClaw:
+O `docs/SANDBOX.md` deixa explícito que **aprovação** (perguntar ao usuário), **ferramentas que conhecem o workspace** e **sandbox do SO** são controles separados. Hoje, no BrickBot:
 
 - A aprovação existe (`src/core/tool/approval.rs`).
 - A confinação de caminho existe (`src/core/sandbox.rs`: recusa absoluto, `..` e symlink que sai da raiz).
@@ -74,7 +74,7 @@ Nós já temos o ingrediente: `Tool::mutates()` e `Registry::mutates(name)`. Fal
 
 O `docs/RECEIPTS.md` registra, por sessão: arquivos alterados, comandos, cada aprovação **e quem decidiu** (usuário, regra de sessão ou automático), e falhas. Hoje temos `TurnReport` em `src/core/agent/report.rs`, que mostra o turno na tela, mas **nada é persistido**.
 
-Ideia: gravar um `approvals.jsonl` em `.bitclaw/` (a pasta já existe e é ocultada por `list_dir`).
+Ideia: gravar um `approvals.jsonl` em `.brickbot/` (a pasta já existe e é ocultada por `list_dir`).
 
 ### 3.4 Desfazer (`/undo`)
 
@@ -96,7 +96,7 @@ O `docs/HOOKS.md` define pontos de ciclo de vida (ex.: `tool_call_before`), em q
 
 ### 3.7 O que NÃO copiar
 
-- Catálogo de 50+ provedores, roteamento por modelo, telemetria, LSP, sub-agentes, fleets, RLM, app-server: escopo muito maior que o BitClaw, que é pequeno e focado em modelo local pequeno.
+- Catálogo de 50+ provedores, roteamento por modelo, telemetria, LSP, sub-agentes, fleets, RLM, app-server: escopo muito maior que o BrickBot, que é pequeno e focado em modelo local pequeno.
 - Estrutura de muitas crates. Para o nosso tamanho (~13 mil linhas de Rust), módulos bastam.
 
 ---
@@ -109,7 +109,7 @@ O `docs/HOOKS.md` define pontos de ciclo de vida (ex.: `tool_call_before`), em q
 | 2 | Substituir `Preview::is_removal()` (checa se o título começa com `"remover "`) por um campo tipado | Idem; hoje é frágil | pequeno | `src/core/tool/approval.rs` |
 | 3 | Modo somente-leitura (Plan) que filtra o `Registry` por mutação | Codewhale MODES | pequeno | `src/core/tool/registry.rs` |
 | 4 | Colocar regras críticas no corpo da skill e nas mensagens de erro, não só no `AGENTS.md` | Stripe | pequeno (processo) | `skills/*/SKILL.md`, `src/toolkit/fs/*` |
-| 5 | Persistir aprovações por turno em `.bitclaw/approvals.jsonl` | Codewhale RECEIPTS | médio | `src/core/agent/report.rs` |
+| 5 | Persistir aprovações por turno em `.brickbot/approvals.jsonl` | Codewhale RECEIPTS | médio | `src/core/agent/report.rs` |
 | 6 | Comando `/undo` usando os backups indexados por turno | Codewhale RECEIPTS | médio | `src/toolkit/fs/backup.rs` |
 | 7 | Confiança e digest para skills de pasta do projeto | Codewhale SKILLS | médio | `src/core/skill.rs` |
 | 8 | Avaliação por skill (estilo skillgrade) em `scripts/eval.sh` | awesome / skillgrade | médio | `scripts/eval.sh` |
@@ -123,19 +123,19 @@ Começo sugerido: **1 → 2 → 3**. São pequenas, não mudam o comportamento v
 ## 5. Observações sobre o repositório
 
 - **`AGENTS.md` está desatualizado.** A seção *Código* cita arquivos que não existem: `src/agent.rs`, `src/tools.rs`, `src/sandbox.rs`, `src/context.rs`, `src/session.rs`, `src/tui/`. Os caminhos reais são `src/core/*` (agent, tool, sandbox, context, session, skill, config, models), `src/toolkit/*` (ferramentas de arquivo e scripts) e `src/app/*` (interface, provedores, init). Não alterei o `AGENTS.md`; a correção pode ser feita em seguida, se você quiser.
-- O `AGENTS.md` também lista `agents/bitclaw.toml`, mas a pasta tem `agents/openrouter.toml` a mais. Não afeta nada, só vale saber.
+- O `AGENTS.md` também lista `agents/brickbot.toml`, mas a pasta tem `agents/openrouter.toml` a mais. Não afeta nada, só vale saber.
 
 ---
 
 ## 6. Instalação de skills de terceiros
 
-**Problema:** o BitClaw só lê skills de uma pasta local (`skills_dir`, no TOML). Não há nada que busque, valide ou registre skills vindas de fora. `load_with_ignored` em `src/core/skill.rs` trata cada subpasta com `SKILL.md` como skill, então o caminho mais simples é preencher essa pasta de forma segura.
+**Problema:** o BrickBot só lê skills de uma pasta local (`skills_dir`, no TOML). Não há nada que busque, valide ou registre skills vindas de fora. `load_with_ignored` em `src/core/skill.rs` trata cada subpasta com `SKILL.md` como skill, então o caminho mais simples é preencher essa pasta de forma segura.
 
 ### Proposta
 
-1. **Fonte por repositório git.** `/skill install <url> [--path pasta] [--ref tag-ou-commit]` roda `git clone --depth 1` como subprocesso (sem dependência nova), copia a pasta da skill para `.bitclaw/skills/<nome>/` e fixa o commit.
-2. **Pasta separada para terceiros.** `skills/` continua sendo só nosso. Terceiros vão para `.bitclaw/skills/`, e `skills_dir` passa a aceitar uma lista de pastas.
-3. **Confiança vinculada ao conteúdo** (inspirado em Codewhale `docs/SKILLS.md`, que usa trust vinculado ao digest). Na instalação gravamos `.bitclaw/skills.lock` com URL, commit e SHA-256 da pasta. Na carga, a skill só entra se o digest bater com o lock; se o conteúdo mudar, fica desativada até nova aprovação.
+1. **Fonte por repositório git.** `/skill install <url> [--path pasta] [--ref tag-ou-commit]` roda `git clone --depth 1` como subprocesso (sem dependência nova), copia a pasta da skill para `.brickbot/skills/<nome>/` e fixa o commit.
+2. **Pasta separada para terceiros.** `skills/` continua sendo só nosso. Terceiros vão para `.brickbot/skills/`, e `skills_dir` passa a aceitar uma lista de pastas.
+3. **Confiança vinculada ao conteúdo** (inspirado em Codewhale `docs/SKILLS.md`, que usa trust vinculado ao digest). Na instalação gravamos `.brickbot/skills.lock` com URL, commit e SHA-256 da pasta. Na carga, a skill só entra se o digest bater com o lock; se o conteúdo mudar, fica desativada até nova aprovação.
 4. **Aprovação com prévia.** A instalação mostra o `SKILL.md` e a lista de arquivos pelo `Approver`/`Preview` que já existe em `src/core/tool/approval.rs`. Nada é copiado sem confirmação.
 5. **Scripts continuam sob aprovação.** Uma skill pode trazer scripts; a execução já passa por `approve_run`, então não muda.
 6. **Atualizar e remover.** `/skill update <nome>` refaz o clone no commit de origem e mostra o diff antes de aplicar; `/skill remove <nome>` apaga a pasta e a linha do lock.

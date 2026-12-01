@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera o site do BitClaw (GitHub Pages) em `_site/`.
+"""Gera o site do BrickBot (GitHub Pages) em `_site/`.
 
 Fontes:
   - `site/content/*.md`: páginas escritas para o site.
@@ -7,7 +7,7 @@ Fontes:
     (uma única fonte: o que muda em `docs/` muda no site).
   - `assets/`: os SVGs da identidade visual.
 
-Uso: python3 site/build.py [--out _site] [--base /bitclaw/]
+Uso: python3 site/build.py [--out _site] [--base /brickbot/]
 Dependências: `pip install -r site/requirements.txt` (markdown, pygments).
 """
 from __future__ import annotations
@@ -27,11 +27,11 @@ from pygments.formatters import HtmlFormatter
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
-REPO_URL = "https://github.com/Gabrielfernandes7/bitclaw"
+REPO_URL = "https://github.com/Gabrielfernandes7/brickbot"
 BLOB = f"{REPO_URL}/blob/main/"
 TREE = f"{REPO_URL}/tree/main/"
 INSTALL_CMD = (
-    "curl -fsSL https://raw.githubusercontent.com/Gabrielfernandes7/bitclaw/main/install.sh | sh"
+    "curl -fsSL https://raw.githubusercontent.com/Gabrielfernandes7/brickbot/main/install.sh | sh"
 )
 
 # (pasta, título da seção, [(slug, título no menu, fonte)])
@@ -70,8 +70,8 @@ NAV = [
 
 # SVGs aprovados copiados para `img/` (nome publicado -> fonte).
 SVGS = {
-    "bitclaw-crab.svg": "assets/bitclaw-crab.svg",
-    "bitclaw-bricks.svg": "assets/bitclaw-bricks.svg",
+    "brickbot-crab.svg": "assets/brickbot-crab.svg",
+    "brickbot-bricks.svg": "assets/brickbot-bricks.svg",
     "lua.svg": "assets/lua.svg",
 }
 
@@ -126,8 +126,8 @@ def root_prefix(url: str) -> str:
 
 
 def crab_grid() -> list[list[str]]:
-    """Lê o mapa 10x6 de `assets/bitclaw-crab.svg` (fonte única da arte)."""
-    svg = (ROOT / "assets/bitclaw-crab.svg").read_text()
+    """Lê o mapa 10x6 de `assets/brickbot-crab.svg` (fonte única da arte)."""
+    svg = (ROOT / "assets/brickbot-crab.svg").read_text()
     cells = {
         (int(m[2]) // 24, int(m[1]) // 24)
         for m in re.finditer(r'x="(\d+)" y="(\d+)" width="24" height="24" fill="#FFCC00"', svg)
@@ -160,7 +160,7 @@ def crab_svg(cls: str = "crab", animated: bool = True) -> str:
     )
     anim = " anim" if animated else ""
     return (
-        f'<svg class="crab {cls}{anim}" viewBox="0 0 10 6" role="img" aria-label="BitClaw, caranguejo de peças de montar" '
+        f'<svg class="crab {cls}{anim}" viewBox="0 0 10 6" role="img" aria-label="BrickBot, caranguejo de peças de montar" '
         f'shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">'
         f'<g class="body">{"".join(parts)}{eyes}</g></svg>'
     )
@@ -267,8 +267,8 @@ class Builder:
         return f"""<header class="top">
   <button class="burger" aria-label="Abrir menu" aria-controls="side" data-burger>
     <span></span><span></span><span></span></button>
-  <a class="brand" href="{prefix}index.html" aria-label="BitClaw, início">
-    {crab_svg("brand-crab", animated=False)}<span class="wordmark">bit<b>claw</b></span></a>
+  <a class="brand" href="{prefix}index.html" aria-label="BrickBot, início">
+    {crab_svg("brand-crab", animated=False)}<span class="wordmark">brick<b>bot</b></span></a>
   <nav class="top-nav" aria-label="Principal">
     <a href="{prefix}inicio/filosofia.html"{' aria-current="page"' if current == 'Começar' else ''}>Começar</a>
     <a href="{prefix}guia/prompt.html"{' aria-current="page"' if current == 'Usar' else ''}>Usar</a>
@@ -279,7 +279,7 @@ class Builder:
     <button class="search-btn" data-search-open aria-label="Buscar na documentação">
       <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       <span>Buscar</span><kbd>/</kbd></button>
-    <a class="gh" href="{REPO_URL}" aria-label="BitClaw no GitHub" rel="noopener">
+    <a class="gh" href="{REPO_URL}" aria-label="BrickBot no GitHub" rel="noopener">
       <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.34c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0z"/></svg></a>
     <button class="theme-btn" data-theme-toggle aria-label="Alternar tema claro e escuro">
       <svg class="i-sun" viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="currentColor"/><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6 13 13M13 3l-1.4 1.4M4.4 11.6 3 13"/></g></svg>
@@ -323,7 +323,7 @@ class Builder:
         return f"""<footer class="foot">
   <div class="studs" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="foot-in">
-    <div>{crab_svg("foot-crab", animated=False)}<span class="wordmark">bit<b>claw</b></span></div>
+    <div>{crab_svg("foot-crab", animated=False)}<span class="wordmark">brick<b>bot</b></span></div>
     <p>Um agente de IA local e enxuto, montado peça por peça. Feito em Rust.</p>
     <p class="muted"><a href="{REPO_URL}" rel="noopener">GitHub</a> · <a href="{REPO_URL}/releases" rel="noopener">Releases</a> · <a href="{REPO_URL}/issues" rel="noopener">Issues</a> · <a href="{BLOB}LICENSE" rel="noopener">Licença (PolyForm Noncommercial)</a></p>
   </div>
@@ -367,7 +367,7 @@ class Builder:
                    if nxt else "<span></span>")
             pn += "</nav>"
         edit = f"{BLOB}{page.source}"
-        title = f"{page.title} · BitClaw"
+        title = f"{page.title} · BrickBot"
         return (
             self.head(title, page.description, prefix, page.url)
             + f"""
@@ -409,7 +409,7 @@ class Builder:
             f'<article class="brick {c}"><h3>{t}</h3><p>{d}</p></article>' for c, t, d in cards
         )
         hubs = [
-            ("inicio/filosofia.html", "Filosofia", "Por que o BitClaw existe e o que ele recusa ser."),
+            ("inicio/filosofia.html", "Filosofia", "Por que o BrickBot existe e o que ele recusa ser."),
             ("inicio/instalacao.html", "Instalação", "Uma linha de <code>curl</code>, ou <code>cargo install</code>."),
             ("guia/prompt.html", "No prompt", "Teclas, comandos <code>/</code> e o <code>@</code> de arquivos."),
             ("guia/configuracao.html", "Configuração", "O agente é um TOML. Ollama, OpenRouter e limites."),
@@ -422,8 +422,8 @@ class Builder:
         hubs_html = "".join(
             f'<a class="hub" href="{u}"><strong>{t}</strong><span>{d}</span></a>' for u, t, d in hubs
         )
-        title = "BitClaw · um agente de IA local, montado peça por peça"
-        desc = "Documentação do BitClaw: núcleo experimental de agente de IA, local e enxuto, escrito em Rust."
+        title = "BrickBot · um agente de IA local, montado peça por peça"
+        desc = "Documentação do BrickBot: núcleo experimental de agente de IA, local e enxuto, escrito em Rust."
         return (
             self.head(title, desc, prefix, "index.html")
             + f"""
@@ -436,7 +436,7 @@ class Builder:
     <div class="hero-copy">
       <p class="eyebrow">Agent Core · Rust · Local primeiro</p>
       <h1>Um caranguejo feito de peças.<br><span>Um agente feito de peças.</span></h1>
-      <p class="lead">BitClaw é um núcleo experimental de agente de IA, local e enxuto. Lê e edita os arquivos do seu projeto com um modelo que roda na sua máquina, e cada peça (modelo, ferramenta, interface) se troca sem mexer no resto.</p>
+      <p class="lead">BrickBot é um núcleo experimental de agente de IA, local e enxuto. Lê e edita os arquivos do seu projeto com um modelo que roda na sua máquina, e cada peça (modelo, ferramenta, interface) se troca sem mexer no resto.</p>
       <div class="cta">
         <a class="btn primary" href="inicio/instalacao.html">Instalar</a>
         <a class="btn" href="inicio/filosofia.html">Ler a filosofia</a>
@@ -476,7 +476,7 @@ class Builder:
       <p><a class="more" href="inicio/filosofia.html">Filosofia completa →</a></p>
     </div>
     <figure class="shot">
-      <img src="img/bitclaw-bricks.svg" alt="O BitClaw, em pixels, encaixando peças coloridas" loading="lazy">
+      <img src="img/brickbot-bricks.svg" alt="O BrickBot, em pixels, encaixando peças coloridas" loading="lazy">
     </figure>
   </div>
 </section>
@@ -487,7 +487,7 @@ class Builder:
     <ol class="steps">
       <li><h3>Instale</h3><pre class="mini"><code>curl -fsSL …/install.sh | sh</code></pre></li>
       <li><h3>Baixe um modelo</h3><pre class="mini"><code>ollama pull nemotron-3-nano:4b-mlx</code></pre></li>
-      <li><h3>Abra no seu projeto</h3><pre class="mini"><code>bitclaw --dir ~/meu-projeto</code></pre></li>
+      <li><h3>Abra no seu projeto</h3><pre class="mini"><code>brickbot --dir ~/meu-projeto</code></pre></li>
       <li><h3>Peça em português</h3><pre class="mini"><code>leia notas.md e resuma em três frases</code></pre></li>
     </ol>
   </div>
@@ -498,7 +498,7 @@ class Builder:
     <h2 class="sec">A marca</h2>
     <p class="sec-sub">Um caranguejo de peças de montar amarelas, em pixels. Olho é buraco; os dois pinos do topo são a assinatura.</p>
     <div class="gallery">
-      <figure><img src="img/bitclaw-bricks.svg" alt="O BitClaw, em pixels, encaixando peças coloridas" loading="lazy"></figure>
+      <figure><img src="img/brickbot-bricks.svg" alt="O BrickBot, em pixels, encaixando peças coloridas" loading="lazy"></figure>
     </div>
     <p><a class="more" href="marca/galeria.html">Ver a galeria →</a></p>
   </div>
@@ -523,7 +523,7 @@ class Builder:
         if prefix and not prefix.endswith("/"):
             prefix += "/"
         return (
-            self.head("Página não encontrada · BitClaw", "Página não encontrada.", prefix, "404.html")
+            self.head("Página não encontrada · BrickBot", "Página não encontrada.", prefix, "404.html")
             + f"""
 <body class="home">
 {self.header(prefix)}
@@ -607,7 +607,7 @@ def favicon_svg() -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(ROOT / "_site"))
-    ap.add_argument("--base", default="/bitclaw/", help="caminho público do site (para o 404)")
+    ap.add_argument("--base", default="/brickbot/", help="caminho público do site (para o 404)")
     args = ap.parse_args()
     Builder(Path(args.out), args.base).build()
     return 0

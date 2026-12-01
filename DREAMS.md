@@ -6,7 +6,7 @@ Lembrança do trabalho de BM25 e memória da sessão (Fases 0 a 3 de `docs/MEMOR
 
 - `src/core/memory.rs`: `WorkMemory`, memória operacional (lido, alterado, falhou, recusado, por que parou). `[memory] note` e `[memory] dedup`, ambos `false` por padrão.
 - `src/toolkit/fs/bm25.rs` (`Bm25Index`, com tradução PT→EN de termos comuns) e `src/toolkit/fs/mentions.rs` (`FileMentions`).
-- `retrieval = [...]` em `agents/bitclaw.toml`, padrão `["symbols"]`.
+- `retrieval = [...]` em `agents/brickbot.toml`, padrão `["symbols"]`.
 - `examples/retrieval_eval.rs` (avaliação sem modelo), `scripts/eval_compare.sh`, conjunto `TASK_SET=memoria` no `eval.sh`.
 - `docs/MEMORIA.md` seção 13 ainda é `<!-- PREENCHER COM OS RESULTADOS -->`.
 
@@ -24,7 +24,7 @@ Projeto de exemplo (6 com resposta, 4 sem):
 | bm25 | 5/6 | 6/6 | 0.89 | 0/4 | 180 |
 | symbols+bm25 | 4/6 | 6/6 | 0.83 | 0/4 | 317 |
 
-`src/` do BitClaw (16 com resposta, 3 sem):
+`src/` do BrickBot (16 com resposta, 3 sem):
 
 | recuperador | top1 | top3 | MRR | indevidas | car./pista | montar ms |
 |---|---|---|---|---|---|---|
@@ -92,7 +92,7 @@ Conjunto `memoria`, só a base:
 
 ## Diagnóstico: qwen 0.8B em memoria_editar_depois (0/3, igual com note e dedup)
 
-Logs em `/var/folders/tv/23lgfh851p7ft5dt6ntwmtk40000gn/T//bitclaw-eval.hjlteC/qwen3.5:0.8b-mlx/memoria_editar_depois/run{1,2,3}.log`.
+Logs em `/var/folders/tv/23lgfh851p7ft5dt6ntwmtk40000gn/T//brickbot-eval.hjlteC/qwen3.5:0.8b-mlx/memoria_editar_depois/run{1,2,3}.log`.
 
 - O arquivo é `valores.py`. O modelo lê `./values.py` (nome em inglês), que não existe. O `list_dir` mostra `valores.py`, e mesmo assim ele não usa esse nome.
 - Turno 1: responde "O valor de x é 10" (certo seria 5) sem ter lido o arquivo. A resposta está errada e é inventada.

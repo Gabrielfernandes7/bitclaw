@@ -1,19 +1,19 @@
-# Arquitetura de Memória e Recuperação de Conhecimento do BitClaw
+# Arquitetura de Memória e Recuperação de Conhecimento do BrickBot
 
 **Documento de proposta técnica**
 **Status:** Fases 0 a 3 implementadas e medidas (ver seção 13); fases 4 a 7 aguardam evidência
-**Projeto:** BitClaw
+**Projeto:** BrickBot
 **Direção recomendada:** Agent-first, com arquitetura preparada para módulos de conhecimento
 
 ---
 
 ## 1. Resumo executivo
 
-Este documento propõe uma evolução incremental da arquitetura do BitClaw para incorporar memória operacional, recuperação documental e, quando houver necessidade comprovada, conhecimento estruturado em grafos.
+Este documento propõe uma evolução incremental da arquitetura do BrickBot para incorporar memória operacional, recuperação documental e, quando houver necessidade comprovada, conhecimento estruturado em grafos.
 
 A recomendação central é **não implementar RAG, KAG ou GraphRAG imediatamente**. Antes disso, o projeto deve consolidar a instrumentação do harness, os contratos das ferramentas e a memória operacional da tarefa. Essas capacidades resolvem problemas diferentes e não devem ser agrupadas sob uma única abstração de memória.
 
-A arquitetura recomendada é **Agent-first**: o BitClaw permanece um agente generalista, com núcleo pequeno em Rust, independente do modelo e capaz de operar sem infraestrutura de recuperação. Recursos de conhecimento entram como módulos opcionais, acessados por ferramentas bem definidas.
+A arquitetura recomendada é **Agent-first**: o BrickBot permanece um agente generalista, com núcleo pequeno em Rust, independente do modelo e capaz de operar sem infraestrutura de recuperação. Recursos de conhecimento entram como módulos opcionais, acessados por ferramentas bem definidas.
 
 A sequência proposta é:
 
@@ -87,7 +87,7 @@ A arquitetura deve distinguir:
 
 ### 3.4. Recursos opcionais e independentes
 
-O BitClaw deve continuar funcional sem RAG, embeddings ou grafo. Módulos adicionais precisam ter interfaces claras e não podem ser dependências obrigatórias do núcleo.
+O BrickBot deve continuar funcional sem RAG, embeddings ou grafo. Módulos adicionais precisam ter interfaces claras e não podem ser dependências obrigatórias do núcleo.
 
 ### 3.5. Medir antes de incorporar complexidade
 
@@ -226,7 +226,7 @@ Essas abordagens podem ser relevantes para perguntas que exigem conectar entidad
                        |
                        v
                 +--------------+
-                |   BitClaw    |
+                |   BrickBot    |
                 | Agent Core   |
                 +--------------+
                        |
@@ -285,7 +285,7 @@ Estrutura conceitual:
 }
 ```
 
-O formato é ilustrativo. O esquema definitivo deve refletir as estruturas existentes no BitClaw.
+O formato é ilustrativo. O esquema definitivo deve refletir as estruturas existentes no BrickBot.
 
 Requisitos:
 - Atualização após cada operação relevante.
@@ -524,7 +524,7 @@ A arquitetura não deve presumir que um banco vetorial ou um modelo de embedding
 
 ## 10. Decisões arquiteturais recomendadas
 
-1. Manter o BitClaw Agent-first.
+1. Manter o BrickBot Agent-first.
 2. Preservar o núcleo Rust independente de modelo.
 3. Implementar memória operacional antes de RAG.
 4. Consolidar ferramentas determinísticas de busca.
@@ -543,7 +543,7 @@ A arquitetura não deve presumir que um banco vetorial ou um modelo de embedding
 
 Estas decisões dependem de validação e não devem ser tratadas como resolvidas:
 
-- O BitClaw será prioritariamente generalista, de pesquisa, jurídico ou modular?
+- O BrickBot será prioritariamente generalista, de pesquisa, jurídico ou modular?
 - A memória operacional será mantida apenas durante a tarefa ou persistirá entre sessões?
 - Quais formatos documentais serão suportados inicialmente?
 - O índice será por projeto, diretório ou coleção documental?
@@ -559,7 +559,7 @@ Estas decisões dependem de validação e não devem ser tratadas como resolvida
 
 A evolução recomendada não começa com RAG, KAG ou GraphRAG. Começa com uma separação rigorosa entre execução, estado operacional e conhecimento.
 
-O BitClaw deve reduzir o trabalho que o modelo precisa realizar, sem esconder operações, comprometer a verificabilidade ou criar dependências desnecessárias.
+O BrickBot deve reduzir o trabalho que o modelo precisa realizar, sem esconder operações, comprometer a verificabilidade ou criar dependências desnecessárias.
 
 A direção proposta é:
 
@@ -581,7 +581,7 @@ Medições sem modelo (`cargo run --release --example retrieval_eval`), projeto 
 | bm25 | 5/6 | 6/6 | 0.89 | 0/4 | 180 |
 | symbols+bm25 | 4/6 | 6/6 | 0.83 | 0/4 | 317 |
 
-Código do próprio BitClaw (`src/`, 16 com resposta, 3 sem):
+Código do próprio BrickBot (`src/`, 16 com resposta, 3 sem):
 
 | recuperador | top1 | top3 | MRR | indevidas | car./pista |
 |---|---|---|---|---|---|
@@ -611,7 +611,7 @@ Depois de três regras novas no prompt (pedido vago de apagar vira pergunta; con
 
 Diferenças por tarefa, `symbols` contra desligada: `achar_nome_teste` 0/3 contra 3/3, `achar_arquivo` 0/3 contra 3/3, `navegar_real` 0/3 contra 2/3, `navegar_cor` 2/3 contra 3/3 e `achar_funcao` 3/3 contra 2/3. Em `achar_nome_teste` com `symbols`, o modelo respondeu "a busca não achou nada" sem chamar ferramenta alguma, com 160 caracteres de pistas anexadas. Os logs das outras tarefas que falharam não foram lidos. Com `bm25`, `achar_nome_teste` melhora (1/3), mas `busca_conteudo_teste` cai de 3/3 para 0/3.
 
-Decisão: o agente embutido (`agents/bitclaw.toml`) passa a `retrieval = []`. O padrão da biblioteca, sem a chave, continua `symbols`. Vale só para nemotron-3-nano:4b-mlx. O qwen3.5:0.8b-mlx só rodou na linha de base, com uma repetição, e não foi remedido com as regras novas. A recuperação sem modelo (tabelas acima) continua válida para comparar recuperadores entre si, mas não prevê o efeito no modelo. Arquivos: `dreams/prompt2-{symbols,off}-{treino,teste}-nemotron.tsv` e `dreams/prompt2-bm25-teste-nemotron.tsv`.
+Decisão: o agente embutido (`agents/brickbot.toml`) passa a `retrieval = []`. O padrão da biblioteca, sem a chave, continua `symbols`. Vale só para nemotron-3-nano:4b-mlx. O qwen3.5:0.8b-mlx só rodou na linha de base, com uma repetição, e não foi remedido com as regras novas. A recuperação sem modelo (tabelas acima) continua válida para comparar recuperadores entre si, mas não prevê o efeito no modelo. Arquivos: `dreams/prompt2-{symbols,off}-{treino,teste}-nemotron.tsv` e `dreams/prompt2-bm25-teste-nemotron.tsv`.
 
 Memória da sessão, conjunto `memoria` (REPEATS=3), com `note = true` e com `dedup = true`, um de cada vez:
 

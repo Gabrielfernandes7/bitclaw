@@ -1,4 +1,4 @@
-# BitClaw — arquitetura e plano de refatoração
+# BrickBot — arquitetura e plano de refatoração
 
 Este documento descreve a arquitetura alvo do `src/` e o plano para chegar lá. A refatoração **reorganiza e separa responsabilidades; não remove nada**: a TUI, o modo simples, as ferramentas de arquivo, `run_script`, skills, `/init`, o adaptador do Ollama e todos os comandos continuam existindo.
 
@@ -14,7 +14,7 @@ Critério de sucesso: alguém constrói um agente novo (LegalClaw, DevClaw…) u
 
 ```mermaid
 flowchart TD
-    subgraph app["app — o BitClaw em si"]
+    subgraph app["app — o BrickBot em si"]
         main["main.rs (CLI e montagem)"]
         tui["tui/ (ratatui)"]
         plain["plain.rs (modo simples)"]
@@ -154,9 +154,9 @@ flowchart LR
         L3["tools: buscar_jurisprudencia, citar_artigo"]
         L4["Approver próprio"]
     end
-    L1 --> C["bitclaw::core"]
-    L1 --> O["bitclaw::adapters::ollama"]
-    L1 --> T["bitclaw::toolkit (opcional)"]
+    L1 --> C["brickbot::core"]
+    L1 --> O["brickbot::adapters::ollama"]
+    L1 --> T["brickbot::toolkit (opcional)"]
     L3 -. "impl Tool" .-> C
 ```
 
@@ -254,4 +254,4 @@ Cada passo foi um commit pequeno, com `cargo test` verde e comportamento inalter
 
 ## 8. O que não muda
 
-TUI completa, modo simples, `/model`, `/context`, `/temp`, `/status`, `/init`, as sete ferramentas (incluindo `run_script` com aprovação sempre), skills, backup em `.bitclaw/backup`, sandbox de caminhos, gerenciador de contexto, `agents/bitclaw.toml` e `scripts/eval.sh`. Os testes automatizados são a rede de segurança: nenhum passo é aceito com teste quebrado.
+TUI completa, modo simples, `/model`, `/context`, `/temp`, `/status`, `/init`, as sete ferramentas (incluindo `run_script` com aprovação sempre), skills, backup em `.brickbot/backup`, sandbox de caminhos, gerenciador de contexto, `agents/brickbot.toml` e `scripts/eval.sh`. Os testes automatizados são a rede de segurança: nenhum passo é aceito com teste quebrado.
